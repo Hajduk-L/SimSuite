@@ -1,7 +1,7 @@
 # Baustein 1: Zellerstellung
 
 Anforderungsanalyse, Werkzeuganalyse und Architekturentwurf.
-Status: **Entwurf zur Diskussion. Es ist noch nichts implementiert.**
+Status: **Entwurf. D2 und D4 beschlossen, D1 überarbeitet, D3, D5, D6 und D7 in Diskussion. Es ist noch nichts implementiert.**
 
 ## 1 Einordnung in die Suite
 
