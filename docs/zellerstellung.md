@@ -106,44 +106,43 @@ Die Diagramme liegen unter `docs/uml/<punkt>.md`. Am Ende werden alle zu einem g
 Legende (Farben) für alle Diagramme: blau = abstrakte Klasse, grün = Spezialisierung, gelb = Datenklasse mit fixer Schnittstelle, grau = Port zu Block 2 oder 3, rot = externes Werkzeug, ohne Farbe = Orchestrierung.
 Implementierte Klassen werden mit `✔` im Namen markiert.
 
-## 7 Die beiden Bauweisen als Rezepte
+## 7 Ablauf einer Zellerstellung (D1, D2, D4)
 
-Beide Bauweisen nutzen dieselbe `CellBuildPipeline`. Sie unterscheiden sich nur in Generator und Stufenfolge.
+Jedes Tool ist eine eigene `Generator`-Klasse mit eigenen Rezepten (D1). Alles nach der Erzeugung ist ein `Transformer` (D2), MD läuft über die `Engine` aus Block 2 (D4).
 
 ```mermaid
 flowchart TB
-    S[PolymerSpec] --> F[RDKitFragmentBuilder<br/>Monomer / Oligomer mit Kopf und Schwanz]
-    F --> G1 & G2
-    subgraph GC["Rezept: grow_and_compress.yaml"]
-        G1[RandomWalkGrower<br/>Ketten bei niedriger Dichte wachsen] --> FF1[GAFF2ForceField] --> M1[SimulationStage: Minimierung] --> C1[SimulationStage: 21-Schritt-Protokoll]
+    S[PolymerSpec] --> F[FragmentBuilder<br/>Monomer / Oligomer als 3D-Struktur]
+    F --> G
+    subgraph G["Generator: eine Klasse je Tool"]
+        G1["RDKit-basierter Generator<br/>Rezepte: grow, ..."]
+        G2["PackmolGenerator<br/>Rezepte: pack, ..."]
     end
-    subgraph PR["Rezept: pack_and_rewire.yaml"]
-        G2[PackmolPacker<br/>Fragmente packen] --> FF2[GAFF2ForceField] --> R2[ProximityRewirer oder BondReactRewirer<br/>Bindungen setzen] --> FF3[GAFF2ForceField<br/>Typen nach Bindung aktualisieren] --> C2[SimulationStage: 21-Schritt-Protokoll]
-    end
-    C1 & C2 --> K{Criterion.check}
-    K -- erfüllt --> DB[(FileRepository)]
-    K -- nicht erfüllt --> X[verworfen, Zwischenstände bleiben im workdir]
+    G --> T["Transformer-Kette<br/>Kraftfeld, Rewiring, ..."]
+    T --> E["SimulationStage über Engine (Block 2)<br/>z. B. 21-Schritt-Äquilibrierung"]
+    E --> K{Eigenschaftscheck}
+    K -- erfüllt --> DB[(Zelldatenbank)]
+    K -- weiter bearbeiten --> T
+    K -- nicht erfüllt --> X[verworfen]
 ```
 
-Rezeptformat (Vorschlag):
+Ablaufkonfiguration (vorläufig, Format hängt von D5 und D7 ab):
 
 ```yaml
-# grow_and_compress.yaml
 fragments: {type: rdkit}
-generator: {type: random_walk, initial_density: 0.3}
+generator: {type: rdkit, recipe: grow, initial_density: 0.3}
 stages:
   - {type: gaff2}
   - {type: simulation, engine: {type: lammps}, protocol: minimize.yaml}
   - {type: simulation, engine: {type: lammps}, protocol: 21step.yaml, t_max: 600, p_max: 50000}
 criteria:
   - {analyzer: density, key: rho, low: 1.17, high: 1.22}
-  - {analyzer: ppa, key: me, low: 1000, high: 2500}
 repository: {type: file, root: ~/simsuite/cells}
 ```
 
 Die Zahlenwerte im Beispiel sind Platzhalter.
 
-## 8 Schnittstellen (fix)
+## 8 Schnittstellen (vorläufig, hängt von D3, D5 und D6 ab)
 
 ```python
 class FragmentBuilder(ABC):
@@ -180,7 +179,7 @@ class Analyzer(ABC):
     def compute(self, cell: Cell) -> dict[str, float]: ...
 ```
 
-## 9 Dateiformate und Datenbank (fix)
+## 9 Dateiformate und Datenbank (vorläufig, hängt von D3 und D6 ab)
 
 | Zweck | Format |
 |---|---|
