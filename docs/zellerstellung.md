@@ -96,7 +96,7 @@ Zwei fachliche Punkte, die das Design beeinflussen:
 | D4 | beschlossen | **Getrennte Klassen, getrennte Features. MD nur über den Port `Engine`.** Ablauf: Zelle wird gebaut, an die Engine übergeben (z. B. Äquilibrierung), danach Eigenschaftscheck. Ergebnis: verworfen, weiter bearbeitet oder gespeichert. | LAMMPS bleibt austauschbar. Protokolle sind in Block 2 wiederverwendbar. |
 | D5 | in Diskussion | **Kriterien nutzen die Analyzer aus Block 3.** Grundidee: Analyzer berechnet, Kriterium bewertet. Die genaue Umsetzung ist offen. | Kein doppelter Analysecode zwischen Zellprüfung und Auswertung. |
 | D6 | in Diskussion | **Verbindungsfunktionen statt Methoden.** Registrierte Translatoren übersetzen zwischen der Standardform der Zelle und den Programmformaten. Offen: Definition der Standardform, sodass sie die maximale Information trägt und nirgends nachträglich Informationen erzeugt werden müssen. | Werkzeugklassen kennen nur die Standardform. Ein neues Format ist ein neuer Translator. |
-| D7 | in Diskussion | **Registry je abstrakter Klasse**, optional mit Python Entry Points für externe Plugins. | Auswahl per Name in YAML und CLI, Erweiterung ohne Eingriff in den Kern. |
+| D7 | beschlossen | **Registry je abstrakter Klasse** über `__init_subclass__`: Spezialisierungen tragen sich mit Namen selbst ein und werden per `create(config)` aus YAML und CLI instanziert. Python Entry Points für externe Plugins erst, wenn ein externes Paket gebraucht wird. | Auswahl per Name in YAML und CLI, Erweiterung ohne Eingriff in den Kern. |
 
 ## 6 UML-Diagramme
 
