@@ -94,9 +94,23 @@ Zwei fachliche Punkte, die das Design beeinflussen:
 | D2 | beschlossen | **Alles nach der Erzeugung ist ein `Transformer`** (`Cell -> Cell`). Kraftfeldzuweisung, Rewiring und MD-Stufen haben dieselbe Schnittstelle. Für jedes Programm übersetzen Translator-Funktionen die Zelle in die Eingabe des Programms und die Ausgabe zurück. | Erleichtert den Austausch der Tools und die Kommunikation zwischen den Blöcken. |
 | D3 | in Diskussion | **Topologie und Kraftfeld getrennt, aber in einem gemeinsamen Datenblock.** Fehlende Teile werden als `None` übergeben, sodass ein Informationsblock alle Daten trägt. Offen: Wie bei potentiell großen Daten nur einzelne Teile abgefragt werden können. | Ein Übergabeobjekt für alle Blöcke, klassisch und MLP über dieselbe Zelle nutzbar. |
 | D4 | beschlossen | **Getrennte Klassen, getrennte Features. MD nur über den Port `Engine`.** Ablauf: Zelle wird gebaut, an die Engine übergeben (z. B. Äquilibrierung), danach Eigenschaftscheck. Ergebnis: verworfen, weiter bearbeitet oder gespeichert. | LAMMPS bleibt austauschbar. Protokolle sind in Block 2 wiederverwendbar. |
-| D5 | in Diskussion | **Kriterien nutzen die Analyzer aus Block 3.** Grundidee: Analyzer berechnet, Kriterium bewertet. Die genaue Umsetzung ist offen. | Kein doppelter Analysecode zwischen Zellprüfung und Auswertung. |
+| D5 | teilweise beschlossen | **Kriterien nutzen die Analyzer aus Block 3.** Analyzer berechnet, Kriterium bewertet. Details in Abschnitt 5.2. | Kein doppelter Analysecode zwischen Zellprüfung und Auswertung. |
 | D6 | in Diskussion | **Verbindungsfunktionen statt Methoden.** Registrierte Translatoren übersetzen zwischen der Standardform der Zelle und den Programmformaten. Offen: Definition der Standardform, sodass sie die maximale Information trägt und nirgends nachträglich Informationen erzeugt werden müssen. | Werkzeugklassen kennen nur die Standardform. Ein neues Format ist ein neuer Translator. |
 | D7 | beschlossen | **Registry je abstrakter Klasse** über `__init_subclass__`: Spezialisierungen tragen sich mit Namen selbst ein und werden per `create(config)` aus YAML und CLI instanziert. Python Entry Points für externe Plugins erst, wenn ein externes Paket gebraucht wird. | Auswahl per Name in YAML und CLI, Erweiterung ohne Eingriff in den Kern. |
+
+### 5.2 Kriterien (D5)
+
+Beschlossen:
+
+- Bewertet wird eine einzelne Zelle. Die Werte sind Zeitmittel über ein Fenster eines Laufs. Die Fensterlänge hängt von der Eigenschaft ab und ist je Kriterium einstellbar.
+- Jedes Kriterium hat einen Zielwert und eine erlaubte prozentuale Abweichung.
+- Alle Kriterien müssen erfüllt sein. Ist ein Kriterium nicht erfüllt, wird nachgearbeitet, auch wenn andere erfüllt sind (z. B. M_e erreicht, Dichte nicht).
+- Verworfene Zellen werden mit Eigenschaften, Rezept und Grund protokolliert, um zu erkennen, was zu schlechten Zellen führt.
+
+Offen:
+
+- Welche Nacharbeit bei welchem Kriterium folgt und wann eine Zelle endgültig verworfen wird. Das ist je Kriterium und Prozess individuell (Protokoll- oder Seed-Abhängigkeit) und wird nach ersten Simulationsversuchen geklärt. Die Regel muss deshalb konfigurierbar sein, nicht fest im Code.
+- Konsequenz für die Schnittstelle: Zeitmittel brauchen die Ausgabe eines Laufs (Thermo-Log, Trajektorie), nicht nur die Endzelle. Der Analyzer braucht also Zugriff auf Laufdaten. Das hängt mit der Frage zusammen, wie Trajektorien übergeben werden (Abschnitt 5.1).
 
 ## 6 UML-Diagramme
 
