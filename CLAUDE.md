@@ -34,6 +34,7 @@ def beispiel_function(i: int, s: str) -> str:
 
 - Nach jedem Feature wird ein eigener Commit gemacht (z. B. jede neue Funktion, jede Änderung einzelner Funktionen). Ziel ist eine saubere Git-Historie, in der jede Änderung nachvollziehbar ist.
 - Die Commit Message ist immer eine kurze Beschreibung der Funktion bzw. Änderung, ein bis zwei Zeilen.
+- Keine Zusätze in Commit Messages: kein `Co-Authored-By` und kein Session-Link.
 
 ## Nutzerfokus
 
