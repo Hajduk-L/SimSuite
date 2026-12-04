@@ -30,6 +30,11 @@ def beispiel_function(i: int, s: str) -> str:
     return str
 ```
 
+## Git
+
+- Nach jedem Feature wird ein eigener Commit gemacht (z. B. jede neue Funktion, jede Änderung einzelner Funktionen). Ziel ist eine saubere Git-Historie, in der jede Änderung nachvollziehbar ist.
+- Die Commit Message ist immer eine kurze Beschreibung der Funktion bzw. Änderung, ein bis zwei Zeilen.
+
 ## Nutzerfokus
 
 Zielgruppe sind Power User. Aufrufe über das Terminal sind gewollt.
