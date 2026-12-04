@@ -92,11 +92,60 @@ Zwei fachliche Punkte, die das Design beeinflussen:
 |----|---|---|---|
 | D1 | überarbeitet | **Ein Tool ist eine Klasse, Varianten innerhalb eines Tools sind Rezepte.** Unterschiedliche Tools (z. B. Packmol, RDKit) sind getrennte Spezialisierungen von `Generator`, weil ihre Features für einen Zellaufbau nicht gemischt werden. Unterschiedliche Zellaufbauten mit demselben Tool sind Rezepte dieser Klasse. Rezepte einer Klasse können aufeinander zugreifen. Die Vorbereitung der Fragmente (Monomer oder Oligomer als 3D-Struktur) bleibt eine eigene Rolle, weil auch Packmol fertige Molekülkoordinaten als Eingabe braucht. | Klare Trennung der Tools, Wiederverwendung innerhalb eines Tools. |
 | D2 | beschlossen | **Alles nach der Erzeugung ist ein `Transformer`** (`Cell -> Cell`). Kraftfeldzuweisung, Rewiring und MD-Stufen haben dieselbe Schnittstelle. Für jedes Programm übersetzen Translator-Funktionen die Zelle in die Eingabe des Programms und die Ausgabe zurück. | Erleichtert den Austausch der Tools und die Kommunikation zwischen den Blöcken. |
-| D3 | in Diskussion | **Topologie und Kraftfeld getrennt, aber in einem gemeinsamen Datenblock.** Fehlende Teile werden als `None` übergeben, sodass ein Informationsblock alle Daten trägt. Offen: Wie bei potentiell großen Daten nur einzelne Teile abgefragt werden können. | Ein Übergabeobjekt für alle Blöcke, klassisch und MLP über dieselbe Zelle nutzbar. |
+| D3 | in Diskussion | **Topologie und Kraftfeld getrennt, aber in einem gemeinsamen Datenblock.** Fehlende Teile werden als `None` übergeben. Speicherung als HDF5, ein Abschnitt pro Gruppe, damit einzelne Teile abgefragt werden können. Details in Abschnitt 5.1. | Ein Übergabeobjekt für alle Blöcke, klassisch und MLP über dieselbe Zelle nutzbar. |
 | D4 | beschlossen | **Getrennte Klassen, getrennte Features. MD nur über den Port `Engine`.** Ablauf: Zelle wird gebaut, an die Engine übergeben (z. B. Äquilibrierung), danach Eigenschaftscheck. Ergebnis: verworfen, weiter bearbeitet oder gespeichert. | LAMMPS bleibt austauschbar. Protokolle sind in Block 2 wiederverwendbar. |
 | D5 | teilweise beschlossen | **Kriterien nutzen die Analyzer aus Block 3.** Analyzer berechnet, Kriterium bewertet. Details in Abschnitt 5.2. | Kein doppelter Analysecode zwischen Zellprüfung und Auswertung. |
-| D6 | in Diskussion | **Verbindungsfunktionen statt Methoden.** Registrierte Translatoren übersetzen zwischen der Standardform der Zelle und den Programmformaten. Offen: Definition der Standardform, sodass sie die maximale Information trägt und nirgends nachträglich Informationen erzeugt werden müssen. | Werkzeugklassen kennen nur die Standardform. Ein neues Format ist ein neuer Translator. |
+| D6 | in Diskussion | **Verbindungsfunktionen statt Methoden.** Registrierte Translatoren übersetzen zwischen der Standardform der Zelle und den Programmformaten. Die Standardform wird aus der Schnittmenge der Tools abgeleitet, Vorschlag in Abschnitt 5.1. | Werkzeugklassen kennen nur die Standardform. Ein neues Format ist ein neuer Translator. |
 | D7 | beschlossen | **Registry je abstrakter Klasse** über `__init_subclass__`: Spezialisierungen tragen sich mit Namen selbst ein und werden per `create(config)` aus YAML und CLI instanziert. Python Entry Points für externe Plugins erst, wenn ein externes Paket gebraucht wird. | Auswahl per Name in YAML und CLI, Erweiterung ohne Eingriff in den Kern. |
+
+### 5.1 Datenblock und Standardform (D3, D6)
+
+**Erweiterbarkeit von HDF5.** HDF5 ist selbstbeschreibend: Felder werden über ihren Namen gelesen, nicht über ihre Position. Getestet mit h5py: Ein alter Leser liest eine neuere Datei mit zusätzlichen Feldern ohne Fehler und ignoriert die neuen Felder. Ein neuer Leser liest eine alte Datei und bekommt für fehlende optionale Felder `None`. Teilabfragen (ein Feld, ein Ausschnitt eines Felds) funktionieren ohne die ganze Datei zu laden. Damit alte Dateien nie kaputtgehen, gelten feste Regeln:
+
+1. Erweiterungen sind nur additiv: neue Felder sind neue, optionale Datasets oder Gruppen.
+2. Bestehende Felder werden nie umbenannt und ändern nie Bedeutung, Einheit oder Datentyp.
+3. Jede Datei trägt das Attribut `format_version`. Einheiten stehen als Attribut am Feld.
+4. Nur wenn eine Regel gebrochen werden muss, gibt es eine neue Hauptversion und eine registrierte Migrationsfunktion von Version n nach n+1.
+
+**Schnittmenge der Tools.** Welche Information braucht welches Tool, und lässt sie sich verlustfrei ableiten?
+
+| Information | RDKit | Packmol | LAMMPS Data | AmberTools | Z1+ | MLP | ableitbar? |
+|---|---|---|---|---|---|---|---|
+| Positionen | ja | ja | ja | ja | ja | ja | nein |
+| Elemente | ja | ja | indirekt (Masse, Type Label) | ja | nein | ja | nein |
+| Box, PBC | nein | ja (Packbereich) | ja | nein | ja | ja | nein |
+| Bindungen | ja | nur im Molekültemplate | bei `atom_style full` | ja | als Kettenfolge | nein | nur unsicher aus Abständen |
+| Bindungsordnung | ja | nein | nein | ja (Mol2) | nein | nein | nur unsicher (Perception) |
+| Formalladung | bei geladenen Spezies | nein | nein | Nettoladung | nein | nein | nur unsicher |
+| Massen | | | ja | | | | ja, aus Elementen |
+| Molekül-ID | | Templatezuordnung | bei `atom_style full` | | Kette | | ja, aus dem Bindungsgraphen |
+| Winkel, Dieder (ohne Typen) | | | bei Kraftfeld | | | | ja, aus dem Bindungsgraphen |
+| Image Flags | | | optional | | zum Entfalten | | ja, aus Bindungen und Box |
+| Stereochemie (Taktizität) | ja | | | | | | ja, aus 3D und Bindungen |
+| Monomer-ID, Kopf und Schwanz | | | | | Rückgrat | | nur teuer (Substruktursuche), beim Bau bekannt |
+| Atomtypen, Ladungen, Parameter | | | bei Kraftfeld | Ausgabe | | | nur über ein Kraftfeldtool |
+| Geschwindigkeiten | | | optional | | | | nein |
+
+Die echte Schnittmenge aller Tools ist nur Positionen (und fast überall Elemente). Für die Standardform zählt deshalb nicht die Schnittmenge, sondern: **Was nicht verlustfrei ableitbar ist, wird gespeichert. Was ableitbar ist, wird über Funktionen berechnet und nicht doppelt gespeichert.** Das vermeidet widersprüchliche Daten und stellt sicher, dass nirgends nachträglich etwas geraten werden muss.
+
+**Vorschlag Standardform:**
+
+| Gruppe | Pflicht | Optional (`None` wenn fehlend) |
+|---|---|---|
+| `structure` | `positions` (N, 3), `elements` (N), `box` (3, 3), `pbc` (3) | `velocities`, `image_flags` |
+| `topology` | `bonds` (M, 2), `bond_orders` (M) | `formal_charges`, `monomer_ids`, `head_tail` |
+| `forcefield` | | ganze Gruppe: `atom_types`, `charges`, Terme mit Typen und Parametern, Styles, `special_bonds` |
+| `meta` | `format_version`, `cell_id`, `parent_id`, `input_hash`, `seed`, `recipe`, `spec`, `provenance` (Toolversionen, Git-Commit), `created` | `properties`, `status` |
+
+Die Bindungsordnung gehört zur Pflicht. Ohne sie müssen RDKit und AmberTools die Ordnung raten, und genau das soll vermieden werden.
+
+**Hashes als IDs (Vorschlag).** Ein Hash ist eine Einwegfunktion: Aus dem Hash kann man den Inhalt nicht zurückrechnen. Er ist ein Fingerabdruck und Schlüssel. Die Bedeutung ("dieser Hash ist PC, Rezept X, Seed 42") steht in den Metadaten bzw. im Datenbankindex. Hash und Metadaten sind deshalb nicht doppelt, sondern ergänzen sich: Metadaten beschreiben, der Hash identifiziert. Vorgeschlagen sind zwei Hashes:
+
+- `cell_id`: SHA-256 über den Inhalt (`structure`, `topology`, `forcefield`, in fester Byte-Darstellung, nicht über die Datei). Identifiziert exakt einen Zustand, erkennt Duplikate und prüft beim Laden die Integrität. Je Gruppe ein Teilhash, so bleibt z. B. der Topologie-Hash nach einer Äquilibrierung gleich.
+- `input_hash`: SHA-256 über PolymerSpec, Rezept, Seed und Toolversionen. Identifiziert die Herstellung. Gleicher `input_hash` mit anderem `cell_id` heißt: gleiche Rezeptur, anderes Ergebnis (z. B. paralleles MD, das nicht bitgenau reproduzierbar ist).
+- `parent_id` verkettet die Zustände zu einer Historie (Bau, Äquilibrierung, Nacharbeit).
+
+**Kopplung mit Trajektorien.** Zellen (HDF5 ohne Trajektorie) sind klein und werden immer übergeben. Trajektorien bleiben, wo sie erzeugt wurden, und tragen als Attribut die `cell_id` der Start- und der Endzelle. Der Datenbankindex verknüpft beides. Wie Trajektorien zwischen den Blöcken übergeben werden, ist noch offen.
 
 ### 5.2 Kriterien (D5)
 
