@@ -36,7 +36,7 @@ flowchart LR
 |----|-------------|
 | F1 | Ein Polymer wird deklarativ beschrieben: Monomer, Polymerisationsgrad, Kettenzahl, Taktizität, Endgruppen, Zieldichte, Temperatur, Seed. |
 | F2 | Es gibt mehrere Bauweisen (aktuell Grow and Compress, Pack and Rewire), und der Nutzer wählt pro Polymer die passende aus. |
-| F3 | Eine Bauweise setzt sich aus austauschbaren Werkzeugen zusammen. Neue Bauweisen entstehen durch Kombination, nicht durch neuen Code. |
+| F3 | Eine Bauweise setzt sich aus austauschbaren Werkzeugen zusammen. Neue Bauweisen entstehen durch neue Kombinationen bestehender Bausteine oder durch neuen Code (neue Spezialisierungen). |
 | F4 | Das Ergebnis jeder Zellerstellung ist eine LAMMPS-kompatible Struktur (Data File). |
 | F5 | Jede Zelle wird gegen polymerspezifische Kriterien geprüft (Dichte, charakteristisches Verhältnis, Verschlaufungsmasse, Taktizität, Estergruppen usw.). |
 | F6 | Nur Zellen, die die Kriterien erfüllen, werden mit vollständiger Herkunft in einer Zelldatenbank gespeichert und sind dort als Input für Simulationen abfragbar. |
