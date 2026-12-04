@@ -86,17 +86,17 @@ Zwei fachliche Punkte, die das Design beeinflussen:
 
 **21-Schritt-Protokoll** (Larsen et al., Polymatic, Abbott, Hart, Colina 2013): sieben Zyklen aus NVT bei T_max, NVT bei T_final und NPT bei steigendem und danach fallendem Druck bis P_max (typisch 600 K und etwa 50.000 bar), Abschluss mit NPT bei 1 atm. Das Protokoll ist damit reine Daten (eine Schritttabelle mit vier Parametern). Es wird als Konfiguration eines generischen `StepProtocol` in Block 2 abgebildet, nicht als eigene Klasse.
 
-## 5 Architekturentscheidungen (zur Diskussion)
+## 5 Architekturentscheidungen
 
-| ID | Entscheidung | Begründung | Alternative |
+| ID | Status | Entscheidung | Begründung |
 |----|---|---|---|
-| D1 | **Bauweisen sind Rezepte, keine Klassen.** Grow and Compress und Pack and Rewire sind YAML-Rezepte, die registrierte Stufen kombinieren. | Eine neue Bauweise braucht keinen neuen Code (N-1). Stufen werden zwischen den Bauweisen wiederverwendet (Kraftfeld, Kompression). | Je Bauweise eine Unterklasse von `CellBuilder`. Mehr Code, Stufen werden dupliziert. |
-| D2 | **Alles nach der Erzeugung ist ein `Transformer`** (`Cell -> Cell`). Kraftfeldzuweisung, Rewiring und MD-Stufen haben dieselbe Schnittstelle. | Beliebige Reihenfolge, z. B. Kraftfeld nach dem Rewiring erneut zuweisen. Eine einheitliche Schnittstelle für Zwischenstände. | Feste Phasen mit eigenen Schnittstellen. |
-| D3 | **Topologie und Kraftfeld sind getrennt.** `Topology` (Graph) ist Pflicht, `ForceFieldParams` optional. | Klassisch und MLP über dieselbe Zelle nutzbar. Analyse braucht nur die Topologie. | Topologie nur als Teil der Kraftfeldparameter. |
-| D4 | **MD nur über den Port `Engine`.** Der Zellbau kennt kein LAMMPS-Skript. | LAMMPS bleibt austauschbar. Protokolle sind in Block 2 wiederverwendbar. | Zellbau erzeugt LAMMPS-Skripte selbst. |
-| D5 | **Kriterien sind Analyzer plus Grenzen.** Es gibt nur eine konkrete Klasse `RangeCriterion`. Neue Kriterien entstehen durch neue Analyzer in Block 3. | Kein doppelter Analysecode zwischen Zellprüfung und Auswertung. | Jedes Kriterium eine eigene Klasse mit eigener Analyse. |
-| D6 | **Verbindungsfunktionen statt Methoden.** `convert(obj, Ziel)` mit registrierten Konvertern (`Cell <-> Mol`, `Cell <-> LAMMPS Data`, `Cell -> Packmol XYZ`). | Werkzeugklassen kennen nur `Cell`. Ein neues Format ist ein neuer Konverter. | `to_xyz()`, `to_mol()` usw. als Methoden von `Cell`. |
-| D7 | **Registry je abstrakter Klasse** mit Python Entry Points für externe Plugins. | Auswahl per Name in YAML und CLI, Erweiterung ohne Eingriff in den Kern. | Explizite Importlisten. |
+| D1 | überarbeitet | **Ein Tool ist eine Klasse, Varianten innerhalb eines Tools sind Rezepte.** Unterschiedliche Tools (z. B. Packmol, RDKit) sind getrennte Spezialisierungen von `Generator`, weil ihre Features für einen Zellaufbau nicht gemischt werden. Unterschiedliche Zellaufbauten mit demselben Tool sind Rezepte dieser Klasse. Rezepte einer Klasse können aufeinander zugreifen. Die Vorbereitung der Fragmente (Monomer oder Oligomer als 3D-Struktur) bleibt eine eigene Rolle, weil auch Packmol fertige Molekülkoordinaten als Eingabe braucht. | Klare Trennung der Tools, Wiederverwendung innerhalb eines Tools. |
+| D2 | beschlossen | **Alles nach der Erzeugung ist ein `Transformer`** (`Cell -> Cell`). Kraftfeldzuweisung, Rewiring und MD-Stufen haben dieselbe Schnittstelle. Für jedes Programm übersetzen Translator-Funktionen die Zelle in die Eingabe des Programms und die Ausgabe zurück. | Erleichtert den Austausch der Tools und die Kommunikation zwischen den Blöcken. |
+| D3 | in Diskussion | **Topologie und Kraftfeld getrennt, aber in einem gemeinsamen Datenblock.** Fehlende Teile werden als `None` übergeben, sodass ein Informationsblock alle Daten trägt. Offen: Wie bei potentiell großen Daten nur einzelne Teile abgefragt werden können. | Ein Übergabeobjekt für alle Blöcke, klassisch und MLP über dieselbe Zelle nutzbar. |
+| D4 | beschlossen | **Getrennte Klassen, getrennte Features. MD nur über den Port `Engine`.** Ablauf: Zelle wird gebaut, an die Engine übergeben (z. B. Äquilibrierung), danach Eigenschaftscheck. Ergebnis: verworfen, weiter bearbeitet oder gespeichert. | LAMMPS bleibt austauschbar. Protokolle sind in Block 2 wiederverwendbar. |
+| D5 | in Diskussion | **Kriterien nutzen die Analyzer aus Block 3.** Grundidee: Analyzer berechnet, Kriterium bewertet. Die genaue Umsetzung ist offen. | Kein doppelter Analysecode zwischen Zellprüfung und Auswertung. |
+| D6 | in Diskussion | **Verbindungsfunktionen statt Methoden.** Registrierte Translatoren übersetzen zwischen der Standardform der Zelle und den Programmformaten. Offen: Definition der Standardform, sodass sie die maximale Information trägt und nirgends nachträglich Informationen erzeugt werden müssen. | Werkzeugklassen kennen nur die Standardform. Ein neues Format ist ein neuer Translator. |
+| D7 | in Diskussion | **Registry je abstrakter Klasse**, optional mit Python Entry Points für externe Plugins. | Auswahl per Name in YAML und CLI, Erweiterung ohne Eingriff in den Kern. |
 
 ## 6 UML-Klassendiagramm
 
