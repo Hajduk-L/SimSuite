@@ -1,7 +1,7 @@
 # Baustein 1: Zellerstellung
 
 Anforderungsanalyse, Werkzeuganalyse und Architekturentwurf.
-Status: **Entwurf. D2, D3, D4, D6 und D7 beschlossen, D1 überarbeitet, D5 teilweise beschlossen, Einheiten offen. Es ist noch nichts implementiert.**
+Status: **Entwurf. D2, D3, D4, D6 und D7 beschlossen, D1 überarbeitet, D5 teilweise beschlossen, Einheiten beschlossen. Es ist noch nichts implementiert.**
 
 ## 1 Einordnung in die Suite
 
@@ -161,9 +161,14 @@ Offen:
 - Welche Nacharbeit bei welchem Kriterium folgt und wann eine Zelle endgültig verworfen wird. Das ist je Kriterium und Prozess individuell (Protokoll- oder Seed-Abhängigkeit) und wird nach ersten Simulationsversuchen geklärt. Die Regel muss deshalb konfigurierbar sein, nicht fest im Code.
 - Konsequenz für die Schnittstelle: Zeitmittel brauchen die Ausgabe eines Laufs (Thermo-Log, Trajektorie), nicht nur die Endzelle. Der Analyzer braucht also Zugriff auf Laufdaten. Das hängt mit der Frage zusammen, wie Trajektorien übergeben werden (Abschnitt 5.1).
 
-### 5.3 Einheiten (offen)
+### 5.3 Einheiten (beschlossen)
 
-Die Einheiten werden an den MLPs ausgerichtet, die genutzt werden (aktuell UMA-s, geplant DPA4), und gelten dann auch für die klassischen Kraftfelder. Brauchen die Tools unterschiedliche Einheiten, kommt eine Converter-Klasse, die die Einheiten umrechnet. Rechengrundlage dafür sind die Einheiten-Attribute an jedem Feld (Regel 3 in Abschnitt 5.1).
+**Standard ist `metal`** (Å, eV, ps, g/mol, bar, e). Es passt zu den genutzten MLPs (UMA-s verlangt `metal`, DPA4 läuft nativ in `metal`).
+
+- Die Schnittstelle bleibt fix: Zwischen allen Klassen und Blöcken werden die Standardform und alle Werte (Protokolle, Kriterien, Auswertung, Datenbank) immer in `metal` übergeben.
+- Tools, die ein anderes Einheitensystem brauchen (z. B. klassische Kraftfelder in `real`), rufen vor der Rechnung einen Translator auf, der in ihr System umrechnet, und nach der Rechnung erneut, um die Ergebnisse nach `metal` zurückzurechnen.
+- Es gibt keinen eigenen Einheiten-Datentyp, der Werte mit Einheit durch die Suite trägt. Das wäre unnötig viel Hin- und Herrechnen.
+- Die Einheiten-Attribute an den HDF5-Feldern (Regel 3 in Abschnitt 5.1) dokumentieren `metal` und sichern beim Laden ab.
 
 **LAMMPS-Einheitensysteme (die drei relevanten):**
 
