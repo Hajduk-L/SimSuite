@@ -1,7 +1,7 @@
 # Baustein 1: Zellerstellung
 
 Anforderungsanalyse, Werkzeuganalyse und Architekturentwurf.
-Status: **Entwurf. D2, D4 und D7 beschlossen, D1 überarbeitet, D5 teilweise beschlossen, D3 und D6 in Diskussion. Es ist noch nichts implementiert.**
+Status: **Entwurf. D2, D3, D4, D6 und D7 beschlossen, D1 überarbeitet, D5 teilweise beschlossen, Einheiten offen. Es ist noch nichts implementiert.**
 
 ## 1 Einordnung in die Suite
 
@@ -92,10 +92,10 @@ Zwei fachliche Punkte, die das Design beeinflussen:
 |----|---|---|---|
 | D1 | überarbeitet | **Ein Tool ist eine Klasse, Varianten innerhalb eines Tools sind Rezepte.** Unterschiedliche Tools (z. B. Packmol, RDKit) sind getrennte Spezialisierungen von `Generator`, weil ihre Features für einen Zellaufbau nicht gemischt werden. Unterschiedliche Zellaufbauten mit demselben Tool sind Rezepte dieser Klasse. Rezepte einer Klasse können aufeinander zugreifen. Die Vorbereitung der Fragmente (Monomer oder Oligomer als 3D-Struktur) bleibt eine eigene Rolle, weil auch Packmol fertige Molekülkoordinaten als Eingabe braucht. | Klare Trennung der Tools, Wiederverwendung innerhalb eines Tools. |
 | D2 | beschlossen | **Alles nach der Erzeugung ist ein `Transformer`** (`Cell -> Cell`). Kraftfeldzuweisung, Rewiring und MD-Stufen haben dieselbe Schnittstelle. Für jedes Programm übersetzen Translator-Funktionen die Zelle in die Eingabe des Programms und die Ausgabe zurück. | Erleichtert den Austausch der Tools und die Kommunikation zwischen den Blöcken. |
-| D3 | in Diskussion | **Topologie und Kraftfeld getrennt, aber in einem gemeinsamen Datenblock.** Fehlende Teile werden als `None` übergeben. Speicherung als HDF5, ein Abschnitt pro Gruppe, damit einzelne Teile abgefragt werden können. Details in Abschnitt 5.1. | Ein Übergabeobjekt für alle Blöcke, klassisch und MLP über dieselbe Zelle nutzbar. |
+| D3 | beschlossen | **Topologie und Kraftfeld getrennt, aber in einem gemeinsamen Datenblock.** Fehlende Teile werden als `None` übergeben. Speicherung als HDF5, ein Abschnitt pro Gruppe, damit einzelne Teile abgefragt werden können. Details in Abschnitt 5.1. | Ein Übergabeobjekt für alle Blöcke, klassisch und MLP über dieselbe Zelle nutzbar. |
 | D4 | beschlossen | **Getrennte Klassen, getrennte Features. MD nur über den Port `Engine`.** Ablauf: Zelle wird gebaut, an die Engine übergeben (z. B. Äquilibrierung), danach Eigenschaftscheck. Ergebnis: verworfen, weiter bearbeitet oder gespeichert. | LAMMPS bleibt austauschbar. Protokolle sind in Block 2 wiederverwendbar. |
 | D5 | teilweise beschlossen | **Kriterien nutzen die Analyzer aus Block 3.** Analyzer berechnet, Kriterium bewertet. Details in Abschnitt 5.2. | Kein doppelter Analysecode zwischen Zellprüfung und Auswertung. |
-| D6 | in Diskussion | **Verbindungsfunktionen statt Methoden.** Registrierte Translatoren übersetzen zwischen der Standardform der Zelle und den Programmformaten. Die Standardform wird aus der Schnittmenge der Tools abgeleitet, Vorschlag in Abschnitt 5.1. | Werkzeugklassen kennen nur die Standardform. Ein neues Format ist ein neuer Translator. |
+| D6 | beschlossen | **Verbindungsfunktionen statt Methoden.** Registrierte Translatoren übersetzen zwischen der Standardform der Zelle und den Programmformaten. Standardform siehe Abschnitt 5.1. | Werkzeugklassen kennen nur die Standardform. Ein neues Format ist ein neuer Translator. |
 | D7 | beschlossen | **Registry je abstrakter Klasse** über `__init_subclass__`: Spezialisierungen tragen sich mit Namen selbst ein und werden per `create(config)` aus YAML und CLI instanziert. Python Entry Points für externe Plugins erst, wenn ein externes Paket gebraucht wird. | Auswahl per Name in YAML und CLI, Erweiterung ohne Eingriff in den Kern. |
 
 ### 5.1 Datenblock und Standardform (D3, D6)
@@ -128,7 +128,7 @@ Zwei fachliche Punkte, die das Design beeinflussen:
 
 Die echte Schnittmenge aller Tools ist nur Positionen (und fast überall Elemente). Für die Standardform zählt deshalb nicht die Schnittmenge, sondern: **Was nicht verlustfrei ableitbar ist, wird gespeichert. Was ableitbar ist, wird über Funktionen berechnet und nicht doppelt gespeichert.** Das vermeidet widersprüchliche Daten und stellt sicher, dass nirgends nachträglich etwas geraten werden muss.
 
-**Vorschlag Standardform:**
+**Standardform (beschlossen):**
 
 | Gruppe | Pflicht | Optional (`None` wenn fehlend) |
 |---|---|---|
@@ -139,7 +139,7 @@ Die echte Schnittmenge aller Tools ist nur Positionen (und fast überall Element
 
 Die Bindungsordnung gehört zur Pflicht. Ohne sie müssen RDKit und AmberTools die Ordnung raten, und genau das soll vermieden werden.
 
-**Hashes als IDs (Vorschlag).** Ein Hash ist eine Einwegfunktion: Aus dem Hash kann man den Inhalt nicht zurückrechnen. Er ist ein Fingerabdruck und Schlüssel. Die Bedeutung ("dieser Hash ist PC, Rezept X, Seed 42") steht in den Metadaten bzw. im Datenbankindex. Hash und Metadaten sind deshalb nicht doppelt, sondern ergänzen sich: Metadaten beschreiben, der Hash identifiziert. Vorgeschlagen sind zwei Hashes:
+**Hashes als IDs (beschlossen).** Ein Hash ist eine Einwegfunktion: Aus dem Hash kann man den Inhalt nicht zurückrechnen. Er ist ein Fingerabdruck und Schlüssel. Die Bedeutung ("dieser Hash ist PC, Rezept X, Seed 42") steht in den Metadaten bzw. im Datenbankindex. Hash und Metadaten sind deshalb nicht doppelt, sondern ergänzen sich: Metadaten beschreiben, der Hash identifiziert. Vorgeschlagen sind zwei Hashes:
 
 - `cell_id`: SHA-256 über den Inhalt (`structure`, `topology`, `forcefield`, in fester Byte-Darstellung, nicht über die Datei). Identifiziert exakt einen Zustand, erkennt Duplikate und prüft beim Laden die Integrität. Je Gruppe ein Teilhash, so bleibt z. B. der Topologie-Hash nach einer Äquilibrierung gleich.
 - `input_hash`: SHA-256 über PolymerSpec, Rezept, Seed und Toolversionen. Identifiziert die Herstellung. Gleicher `input_hash` mit anderem `cell_id` heißt: gleiche Rezeptur, anderes Ergebnis (z. B. paralleles MD, das nicht bitgenau reproduzierbar ist).
