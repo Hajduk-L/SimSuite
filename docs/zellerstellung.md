@@ -161,6 +161,40 @@ Offen:
 - Welche Nacharbeit bei welchem Kriterium folgt und wann eine Zelle endgültig verworfen wird. Das ist je Kriterium und Prozess individuell (Protokoll- oder Seed-Abhängigkeit) und wird nach ersten Simulationsversuchen geklärt. Die Regel muss deshalb konfigurierbar sein, nicht fest im Code.
 - Konsequenz für die Schnittstelle: Zeitmittel brauchen die Ausgabe eines Laufs (Thermo-Log, Trajektorie), nicht nur die Endzelle. Der Analyzer braucht also Zugriff auf Laufdaten. Das hängt mit der Frage zusammen, wie Trajektorien übergeben werden (Abschnitt 5.1).
 
+### 5.3 Einheiten (offen)
+
+Die Einheiten werden an den MLPs ausgerichtet, die genutzt werden (aktuell UMA-s, geplant DPA4), und gelten dann auch für die klassischen Kraftfelder. Brauchen die Tools unterschiedliche Einheiten, kommt eine Converter-Klasse, die die Einheiten umrechnet. Rechengrundlage dafür sind die Einheiten-Attribute an jedem Feld (Regel 3 in Abschnitt 5.1).
+
+**LAMMPS-Einheitensysteme (die drei relevanten):**
+
+| Größe | `real` | `metal` | `si` |
+|---|---|---|---|
+| Masse | g/mol | g/mol | kg |
+| Länge | Å | Å | m |
+| Zeit | fs | ps | s |
+| Energie | kcal/mol | eV | J |
+| Geschwindigkeit | Å/fs | Å/ps | m/s |
+| Kraft | kcal/(mol·Å) | eV/Å | N |
+| Temperatur | K | K | K |
+| Druck | atm | bar | Pa |
+| Ladung | e | e | C |
+| Dichte | g/cm³ | g/cm³ | kg/m³ |
+
+**Einheiten je Tool:**
+
+| Tool | Intern | In LAMMPS |
+|---|---|---|
+| UMA (fairchem) | eV, Å (ASE-Konvention) | Anbindung über `fix external`, verlangt `units metal` |
+| DPA4 (DeePMD-kit ab v3.2) | eV, Å, eV/Å | `pair_style deepmd` unterstützt alle LAMMPS-Einheiten außer `lj` und rechnet selbst um, üblich ist `metal` |
+| ASE | eV, Å, amu, Druck in eV/Å³, eigene Zeiteinheit (etwa 10,18 fs) | über Kalkulatoren meist `metal` |
+| GAFF2, AMBER, OPLS-AA, PCFF, CHARMM | kcal/mol, Å | `real` |
+| GROMACS-Kraftfelder | kJ/mol, nm, ps | nur nach Umrechnung |
+| RDKit | Å, Kraftfeldenergien (MMFF, UFF) in kcal/mol | keine Anbindung |
+| Packmol | Å, keine Energien | keine Anbindung |
+| DFT-Referenzdaten (MLP-Training) | VASP: eV, Å. Gaussian, ORCA: Hartree, Bohr | keine Anbindung |
+
+Für die Standardform der Zelle ist der Unterschied klein: Positionen und Box sind in allen Systemen außer `si` in Å. Betroffen sind Geschwindigkeiten (Å/fs gegenüber Å/ps), Kraftfeldparameter (kcal/mol gegenüber eV) und vor allem Lauf- und Protokolldaten (Zeit, Energie, Druck in atm gegenüber bar, z. B. P_max im 21-Schritt-Protokoll).
+
 ## 6 UML-Diagramme
 
 Vor der Implementierung bekommt jeder Punkt ein eigenes UML-Diagramm, in dem Anforderungen und Features festgehalten werden.
