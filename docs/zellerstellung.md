@@ -145,7 +145,7 @@ Die Bindungsordnung gehört zur Pflicht. Ohne sie müssen RDKit und AmberTools d
 - `input_hash`: SHA-256 über PolymerSpec, Rezept, Seed und Toolversionen. Identifiziert die Herstellung. Gleicher `input_hash` mit anderem `cell_id` heißt: gleiche Rezeptur, anderes Ergebnis (z. B. paralleles MD, das nicht bitgenau reproduzierbar ist).
 - `parent_id` verkettet die Zustände zu einer Historie (Bau, Äquilibrierung, Nacharbeit).
 
-**Kopplung mit Trajektorien.** Zellen (HDF5 ohne Trajektorie) sind klein und werden immer übergeben. Trajektorien bleiben, wo sie erzeugt wurden, und tragen als Attribut die `cell_id` der Start- und der Endzelle. Der Datenbankindex verknüpft beides. Wie Trajektorien zwischen den Blöcken übergeben werden, ist noch offen.
+**Kopplung mit Trajektorien.** Zellen (HDF5 ohne Trajektorie) sind klein und werden immer übergeben. Trajektorien bleiben, wo sie erzeugt wurden, und tragen als Attribut die `cell_id` der Start- und der Endzelle. Der Datenbankindex verknüpft beides. Auswertefunktionen bekommen als Eingabe nur die `cell_id` und holen sich die zugehörige Trajektorie selbst aus der Datenbank. Große Trajektorien müssen so nicht zwischen den Blöcken verschickt werden.
 
 ### 5.2 Kriterien (D5)
 
