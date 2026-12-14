@@ -33,10 +33,10 @@ Build method for polymers whose local structure matters, first PMMA. Implemented
 
 ## Rewire
 
-- Like Polymatic, but with an MLP: remove the capping H at head and tail, minimize, enter the formed bond into the topology.
+- Like Polymatic, but with an MLP: pull the capped ends together gently in a short MD run, remove the capping H at head and tail, enter the bond, pull to 1.54 Å, hold, minimize. Radicals exist only for a short time, so the MLP has no chance to transfer H between them.
 - The suite keeps the topology, the MLP does not need it. Classical force fields only where unavoidable.
 - The calculator is always LAMMPS (`LammpsEngine`), the potential (MLP or classical) is a constructor argument of the engine ({doc}`engine`).
-- Rewire minimizes with an MLP (UMA-S, DPA4). If the MLP cannot handle the radical ends, the YAML selects a classical potential, there is no automatic switch.
+- Rewire runs with an MLP (UMA-S, DPA4). If the MLP cannot handle the radical ends, the YAML selects a classical potential, there is no automatic switch.
 - The 21-step protocol needs a classical force field (OpenFF Sage with NAGL charges): MLPs are reactive and chains would break at 600 K and 50,000 bar.
 - MLPs then take over relaxation and production in block 2.
 - System size is limited only by run time and GPU memory.

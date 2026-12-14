@@ -1,4 +1,4 @@
-"""ProximityRewirer: connect free tail C and head C by distance, like Polymatic, bonding through pulling and minimization of the engine."""
+"""ProximityRewirer: connect free tail C and head C by distance, like Polymatic, bonding through a gentle pull in an MD run and minimization."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..cell import Cell, ReadableCell
+from ..cell import Cell, ReadableCell, Structure, Topology, derived
 from ..engine import Engine, Phase, Protocol
 from . import groups
 from .base import Motif, Transformer
@@ -18,18 +18,25 @@ class ProximityRewirer(Transformer, name="proximity"):
     engine: Engine
     cutoff: float = 4.0
     step: float = 0.5
-    max_cutoff: float = 8.0
+    max_cutoff: float = 6.0
     max_cycles: int = 50
     min_separation: int = 30
     motifs: list[Motif] = field(default_factory=list)
     weights: list[float] = field(default_factory=list)
     threshold: float = 0.5
-    k: float = 5.0
+    k: float = 1.0
+    pull_steps: int = 4000
+    join_distance: float = 3.0
+    bond_steps: int = 500
+    hold_k: float = 2.0
+    hold_steps: int = 500
+    pull_temp: float = 300.0
+    min_contact: float = 1.8
     maxiter: int = 500
     seed: int = 0
 
     def apply(self, cell: Cell, workdir: Path) -> Cell:
-        """Cycles up to the target number of chains or max_cycles, failed cycles do not count, their pairs are blocked."""
+        """Cycles up to the target number of chains or max_cycles. If single pairs fail, repeat once with the successful pairs only."""
         rng, cutoff, locked = np.random.default_rng(self.seed), self.cutoff, set()
         for cycle in range(self.max_cycles):
             if len(np.unique(cell.molecule_ids)) <= cell.meta.spec["chains"]:
@@ -40,16 +47,35 @@ class ProximityRewirer(Transformer, name="proximity"):
                     break
                 cutoff = min(cutoff + self.step, self.max_cutoff)
                 continue
-            trial, bonds = connect(cell, pairs)
-            protocol = Protocol((Phase("minimize", restraints=bonds, k=self.k, maxiter=self.maxiter), Phase("minimize", maxiter=self.maxiter)))
-            out = self.engine.run(trial, protocol, Path(workdir) / f"cycle_{cycle:03d}")
-            failed = [p for p, b in zip(pairs, bonds) if length(out, b) > 1.8]
-            if failed or max(length(out, b) for b in out.topology.bonds.tolist()) > 2.0:
-                unit = cell.topology.monomer_ids
-                locked |= {(int(unit[t]), int(unit[h])) for t, h in (failed or pairs)}
-                continue
-            cell = out
+            seed, folder = int(rng.integers(2**31)), Path(workdir) / f"cycle_{cycle:03d}"
+            out, failed = self.attempt(cell, pairs, seed, folder)
+            if failed and len(failed) < len(pairs):
+                out, again = self.attempt(cell, [p for p in pairs if p not in failed], seed, folder.with_name(folder.name + "_retry"))
+                failed += again
+            unit = cell.topology.monomer_ids
+            locked |= {(int(unit[t]), int(unit[h])) for t, h in failed}
+            cell = out or cell
         return cell
+
+    def attempt(self, cell: Cell, pairs: list[tuple[int, int]], seed: int, workdir: Path) -> tuple[Cell | None, list[tuple[int, int]]]:
+        """Pull to join_distance with the capping H in place (no radicals), then bond, pull briefly to 1.54 Å, hold with hold_k,
+        minimize without pull and check. Returns the cell or None and the failed pairs
+        (all of them if an old bond breaks or atoms come too close)."""
+        capped = [(t, h, length(cell, (t, h))) for t, h in pairs]
+        near = self.engine.run(cell, Protocol((Phase("nvt", steps=self.pull_steps, temp=self.pull_temp, seed=seed, restraints=capped,
+                                                     k=self.k, r0=self.join_distance),)), workdir / "pull")
+        trial, bonds = connect(near, pairs)
+        close = [(i, j, length(trial, (i, j))) for i, j in bonds]
+        protocol = Protocol((Phase("nvt", steps=self.bond_steps, temp=self.pull_temp, restraints=close, k=self.k),
+                             Phase("nvt", steps=self.hold_steps, temp=self.pull_temp, restraints=bonds, k=self.hold_k),
+                             Phase("minimize", maxiter=self.maxiter)))
+        out = self.engine.run(trial, protocol, workdir / "bond")
+        failed = [p for p, b in zip(pairs, bonds) if length(out, b) > 1.8]
+        if failed:
+            return None, failed
+        if max(length(out, b) for b in out.topology.bonds.tolist()) > 2.0 or len(contacts(out, self.min_contact)):
+            return None, list(pairs)
+        return out, []
 
     def candidates(self, cell: ReadableCell, cutoff: float, locked: set, rng: np.random.Generator) -> list[tuple[int, int]]:
         """Pairs (tail C, head C) below cutoff, shortest first, per molecule at most one new bond per cycle."""
@@ -64,7 +90,7 @@ class ProximityRewirer(Transformer, name="proximity"):
         for a, b in sorted(zip(*np.nonzero(d < cutoff)), key=lambda ab: d[ab]):
             tail, head = int(tails[a]), int(heads[b])
             ma, mb = mol[tail], mol[head]
-            if ma == mb or ma in used or mb in used or (int(unit[tail]), int(unit[head])) in locked or size[ma] + size[mb] > spec["units"]:
+            if ma == mb or ma in used or mb in used or (int(unit[tail]), int(unit[head])) in locked:
                 continue
             if self.too_close(cell, zipped, ma, mb, size[ma]):
                 continue
@@ -96,13 +122,25 @@ class ProximityRewirer(Transformer, name="proximity"):
         return bool(len(hit)) and int((length_a - pos[hit[:, 0]] + pos[hit[:, 1]]).min()) < self.min_separation
 
 
+def contacts(cell: ReadableCell, limit: float) -> np.ndarray:
+    """(P, 2) atom pairs closer than limit that are bonded neither directly nor through one atom (H2, H transfer, overlap)."""
+    pos, n = cell.structure.positions, len(cell.structure.elements)
+    near = np.zeros((n, n), dtype=bool)
+    near[tuple(cell.topology.bonds.T)] = near[tuple(cell.topology.bonds.T[::-1])] = True
+    near |= (near.astype(int) @ near.astype(int)) > 0
+    d = np.linalg.norm(minimum_image(pos[None] - pos[:, None], cell.structure.box), axis=2)
+    i, j = np.nonzero(np.triu((d < limit) & ~near, 1))
+    return np.column_stack([i, j])
+
+
 def length(cell: ReadableCell, bond: tuple[int, int]) -> float:
     i, j = bond
     return float(np.linalg.norm(minimum_image(cell.structure.positions[j] - cell.structure.positions[i], cell.structure.box)))
 
 
 def connect(cell: Cell, pairs: list[tuple[int, int]]) -> tuple[Cell, list[tuple[int, int]]]:
-    """Per pair remove the capping H of the tail C and the H of the head C closest to the partner, add the bond (order 1)."""
+    """Per pair remove the capping H of the tail C and the H of the head C closest to the partner, add the bond (order 1).
+    image_flags are recomputed along the bonds, otherwise a chain joined across the periodic boundary falls apart on unwrapping."""
     s, t, nb = cell.structure, cell.topology, groups.neighbors(cell)
     hydrogens = {i: [j for j, _ in nb[i] if s.elements[j] == "H"] for pair in pairs for i in pair}
     remove = [hydrogens[tail][0] for tail, _ in pairs]
@@ -112,12 +150,17 @@ def connect(cell: Cell, pairs: list[tuple[int, int]]) -> tuple[Cell, list[tuple[
     new[keep] = np.arange(len(keep))
     rows = np.isin(t.bonds, keep).all(1)
     bonds = [(int(new[a]), int(new[b])) for a, b in pairs]
+    all_bonds = np.vstack([new[t.bonds[rows]], np.array(bonds, dtype=np.int64).reshape(-1, 2)])
+    orders = np.concatenate([t.bond_orders[rows], np.ones(len(bonds))])
+    probe = Cell(Structure(positions=s.positions[keep], elements=s.elements[keep], box=s.box, origin=s.origin, pbc=s.pbc),
+                 Topology(bonds=all_bonds, bond_orders=orders), None, None)
+    images = np.rint((derived.unwrap(probe) - s.positions[keep]) @ np.linalg.inv(s.box)).astype(np.int32)
     with cell.edit() as draft:
-        for name in ("positions", "elements", "velocities", "image_flags"):
+        for name in ("positions", "elements", "velocities"):
             if getattr(s, name) is not None:
                 setattr(draft.structure, name, getattr(s, name)[keep])
-        draft.topology.bonds = np.vstack([new[t.bonds[rows]], np.array(bonds, dtype=np.int64).reshape(-1, 2)])
-        draft.topology.bond_orders = np.concatenate([t.bond_orders[rows], np.ones(len(bonds))])
+        draft.structure.image_flags = images
+        draft.topology.bonds, draft.topology.bond_orders = all_bonds, orders
         for name in ("formal_charges", "monomer_ids", "head_tail"):
             if getattr(t, name) is not None:
                 setattr(draft.topology, name, getattr(t, name)[keep])

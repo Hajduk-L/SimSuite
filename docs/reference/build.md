@@ -16,7 +16,7 @@ Signatures and rules of `simsuite.build`. Concept in {doc}`../concepts/pack-and-
 | `Frame` | frozen dataclass | Geometry for motifs: positions, box, esters, following ester along the chain |
 | `groups` | utility | Ester groups, stereo signs and `Frame` from the topology |
 | `Transformer` | abstract, root | `Cell -> Cell` |
-| `ProximityRewirer` | specialization `proximity` | Connects head and tail step by step, minimizes through the engine |
+| `ProximityRewirer` | specialization `proximity` | Connects head and tail step by step: gentle pull, bond, hold and minimization through the engine |
 | `Engine` | port (block 2) | Minimization and MD |
 | `Analyzer` | port (block 3, planned) | `DensityAnalyzer`, `TacticityAnalyzer`, `ZipperAnalyzer`, `BondAnalyzer` |
 
@@ -50,9 +50,10 @@ groups.ends(cell: ReadableCell) -> tuple[ndarray, ndarray]                      
 new_cell(structure: Structure, topology: Topology, spec: PolymerSpec, tool: Registered, seed: int) -> Cell  # meta from spec, tool.config, seed
 
 Transformer.apply(self, cell: Cell, workdir: Path) -> Cell
-# ProximityRewirer(Transformer, name="proximity"): engine: Engine, cutoff: float = 4.0, step: float = 0.5, max_cutoff: float = 8.0,
+# ProximityRewirer(Transformer, name="proximity"): engine: Engine, cutoff: float = 4.0, step: float = 0.5, max_cutoff: float = 6.0,
 #     max_cycles: int = 50, min_separation: int = 30, motifs: list[Motif] = [], weights: list[float] = [], threshold: float = 0.5,
-#     k: float = 5.0, maxiter: int = 500, seed: int = 0          # k in eV/Å² for the pull on the new bond
+#     k: float = 1.0, pull_steps: int = 4000, join_distance: float = 3.0, bond_steps: int = 500, hold_k: float = 2.0,
+#     hold_steps: int = 500, pull_temp: float = 300.0, min_contact: float = 1.8, maxiter: int = 500, seed: int = 0   # k, hold_k in eV/Å²
 
 Analyzer.compute(self, cell: Cell) -> dict[str, float]                           # planned
 # DensityAnalyzer -> rho, TacticityAnalyzer -> mm, mr, rr
@@ -70,7 +71,7 @@ fragments: {type: rdkit, length: 5}
 generator: {type: biased, motifs: [{type: dipole}, {type: interdigit}], weights: [1.0, 0.5], bias: 1.0, trials: 200, min_distance: 2.0}
 stages:
   - {type: simulation, engine: {type: lammps, potential: {type: uma}}, protocol: compress.yaml}     # or openff with compress_npt.yaml
-  - {type: proximity, engine: {type: lammps, potential: {type: uma}}, cutoff: 4.0, step: 0.5, max_cutoff: 8.0, max_cycles: 50, min_separation: 30}
+  - {type: proximity, engine: {type: lammps, potential: {type: uma}}, cutoff: 4.0, step: 0.5, max_cutoff: 6.0, max_cycles: 50, min_separation: 30}
   - {type: simulation, engine: {type: lammps, potential: {type: openff}}, protocol: 21step.yaml}
   - {type: simulation, engine: {type: lammps, potential: {type: uma}}, protocol: relax.yaml}
 criteria:
@@ -124,14 +125,22 @@ simsuite cell build pmma.yaml --set generator.bias=0
 ## Rewire
 
 - Candidates of a cycle: head-tail pairs with C-C distance below `cutoff`, shortest first, at most one bond per end.
-- Forbidden: rings, chains longer than `units`, more than `chains` chains at the end, zipper pairs of the same chain closer than `min_separation`.
+- Forbidden: rings and zipper pairs of the same chain closer than `min_separation`. Chain lengths are free (the user decides when the final cell has good values), the run stops at `chains` molecules.
+- A fixed upper limit `units` per chain led into a dead end in tests: 3 molecules of 4 units each with `units = 6`.
 - Zipper pairs for `min_separation` are judged with `motifs`, `weights` and `threshold` like the `ZipperAnalyzer`. Without motifs this rule does not apply.
 - The dyad at the junction is taken as racemo with probability `p_r`, otherwise meso. Both signs are known from the geometry before connecting (`stereo(ends=True)`).
-- Per bond the capping H closest to the partner is removed (one of three at the head, the only one at the tail).
-- The engine then minimizes twice: first with `fix restrain` (harmonic, `k`, target 1.54 Å) on every new bond, then without pull. A pure MLP minimization rarely brings ends 4 to 8 Å apart together, Polymatic uses the bond term of the force field for that.
+- First an NVT run (`pull_steps`, `pull_temp`, `k`) pulls tail C and head C with their capping H together to `join_distance`, without radicals (engine run `pull`).
+- Then per bond the capping H closest to the partner is removed (one of three at the head, the only one at the tail) and the bond is entered.
+- Then, in the engine run `bond`: a short NVT run (`bond_steps`, `k`) with the target distance moving from there to 1.54 Å, holding at 1.54 Å with `hold_k` (`hold_steps`), minimization without pull. Radicals exist only for about 1000 steps.
+- Reason: pulling the radical ends together over 2 ps let UMA transfer an H from the neighbour C of the tail to the head (disproportionation, the preferred termination of two PMMA radicals). DPA4 and DPA4C did not show this.
+- Without the hold phase many pairs stop at about 2.5 Å (spring and repulsion in balance) and spring back to 3 Å without pull. Bonds hold from about 2.1 Å. With the hold phase 3 of 3 held in a test with DPA4C.
+- Check per cycle: new bonds below 1.8 Å, no old bond above 2.0 Å, no atom pair below `min_contact` that is bonded neither directly nor through one atom (H2, H transfer, overlap).
+- If single pairs fail, the cycle is repeated once with the same seed and only the successful pairs. Failed pairs are locked. A pure MLP minimization rarely brings ends 4 to 8 Å apart together, Polymatic uses the bond term of the force field for that.
+- The spring force `2 k Δ` must stay well below the holding force of a C-C bond (dissociation energy about 3.6 eV, holding force roughly 3 to 4 eV/Å). A hard pull with `k = 5` at 4 Å (about 25 eV/Å) tore the head C out of the chain with DPA4C in a test and released H2.
 - A cycle counts only if all new bonds are below 1.8 Å and no old bond is stretched beyond 2.0 Å. Otherwise the cell before the cycle stays, the failed pairs are locked (as pairs of units).
 - If a cycle forms no bond, `cutoff` grows by `step` up to `max_cutoff`. Stop at the target number of chains or after `max_cycles`.
 - Every cycle is a new state through `CellDraft`, `meta.run` points to the run directory.
+- After bonding the rewirer recomputes `image_flags` along the bonds, otherwise a chain joined across the periodic boundary falls apart on unwrapping.
 
 ## Analysis
 

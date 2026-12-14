@@ -92,16 +92,23 @@ package "Build method: Pack and Rewire" as build {
     +engine: Engine
     +cutoff: float = 4.0
     +step: float = 0.5
-    +max_cutoff: float = 8.0
+    +max_cutoff: float = 6.0
     +max_cycles: int = 50
     +min_separation: int = 30
     +motifs, weights, threshold
-    +k: float = 5.0
+    +k: float = 1.0
+    +pull_steps: int = 4000
+    +join_distance: float = 3.0
+    +bond_steps: int = 500
+    +hold_k: float = 2.0
+    +hold_steps: int = 500
+    +pull_temp: float = 300.0
+    +min_contact: float = 1.8
     +maxiter: int = 500
     +seed: int = 0
     .. Note ..
-    Remove capping H, minimize with pull (fix restrain)
-    and without, bond formed below 1.8 Å.
+    Pull with caps to 3 Å, remove capping H,
+    pull briefly to 1.54 Å, hold, minimize.
   }
   class "groups ✔" as groups << (U,#ffffff) utility >> {
     +esters(cell: ReadableCell) -> ndarray
