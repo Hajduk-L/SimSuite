@@ -167,7 +167,7 @@ def test_callback_errors_are_raised(gas: Cell, tmp_path: Path) -> None:
 
 
 def test_restraint_pulls_pair_together(gas: Cell, tmp_path: Path) -> None:
-    protocol = Protocol((Phase("minimize", restraints=[(0, 26)], k=20.0, r0=3.8, maxiter=2000, ftol=1e-6), Phase("minimize", maxiter=10)), timestep=0.002)
+    protocol = Protocol((Phase("minimize", restraints=[(0, 26), (1, 25)], k=20.0, r0=3.8, maxiter=2000, ftol=1e-6), Phase("minimize", maxiter=10)), timestep=0.002)
     out = LammpsEngine(LJ()).run(gas, protocol, tmp_path / "pull")
     def mic(c: Cell) -> float:
         d = c.structure.positions[26] - c.structure.positions[0]
@@ -175,3 +175,14 @@ def test_restraint_pulls_pair_together(gas: Cell, tmp_path: Path) -> None:
     assert abs(mic(out) - 3.8) < 0.3 and mic(gas) > 6.0
     with pytest.raises(ValueError, match="IDs"):
         Protocol((Phase("minimize", restraints=[(0, 1)]),)).commands("metal", "x")
+
+
+def test_restraint_ramps_from_start_distance(gas: Cell, tmp_path: Path) -> None:
+    d = gas.structure.positions[26] - gas.structure.positions[0]
+    start = float(np.linalg.norm(d - np.rint(d / 12.0) * 12.0))
+    pull = Phase("nvt", steps=3000, temp=5.0, seed=1, restraints=[(0, 26, start)], k=1.0, r0=3.8)
+    assert pull.restraints == ((0, 26, start),) and Phase("minimize", restraints=[(0, 26)]).restraints == ((0, 26, 1.54),)
+    assert f"bond 27 1 1.0 1.0 {start} 3.8" in Protocol((pull,)).commands("metal", "x", np.arange(27)[::-1] + 1)
+    out = LammpsEngine(ReversedLJ()).run(gas, Protocol((pull, Phase("minimize", maxiter=50)), timestep=0.002), tmp_path / "ramp")
+    e = out.structure.positions[26] - out.structure.positions[0]
+    assert abs(float(np.linalg.norm(e - np.rint(e / 12.0) * 12.0)) - 3.8) < 0.4

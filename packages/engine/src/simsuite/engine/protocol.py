@@ -26,12 +26,12 @@ class Phase:
     etol: float = 0.0
     ftol: float = 1e-3
     maxiter: int = 1000
-    restraints: tuple[tuple[int, int], ...] = ()
-    k: float = 5.0
+    restraints: tuple[tuple[float, ...], ...] = ()
+    k: float = 1.0
     r0: float = 1.54
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "restraints", tuple(tuple(int(i) for i in pair) for pair in self.restraints))
+        object.__setattr__(self, "restraints", tuple((int(i), int(j), float(rest[0]) if rest else self.r0) for i, j, *rest in self.restraints))
         if self.type not in NEEDS:
             raise ValueError(f"phase {self.type!r} unknown, available: {list(NEEDS)}")
         missing = [k for k in NEEDS[self.type] + (("temp",) if self.seed is not None else ()) if getattr(self, k) is None]
@@ -62,13 +62,13 @@ class Protocol:
 
 
 def with_restraints(p: Phase, units: str, ids: np.ndarray | None, text: str) -> str:
-    """Harmonic pull per atom pair during the phase, fix_modify energy yes so that the minimization sees it."""
+    """Harmonic pull per atom pair (i, j, start distance), the target distance moves to r0 during the phase, fix_modify energy yes for the minimization."""
     if not p.restraints:
         return text
     if ids is None:
         raise ValueError("restraints need the LAMMPS IDs of the cell atoms")
     k = p.k * (KCAL_PER_EV if units == "real" else 1.0)
-    bonds = " ".join(f"bond {ids[i]} {ids[j]} {k} {k} {p.r0}" for i, j in p.restraints)
+    bonds = " ".join(f"bond {ids[i]} {ids[j]} {k} {k} {start} {p.r0}" for i, j, start in p.restraints)
     return f"fix pull all restrain {bonds}\nfix_modify pull energy yes\n" + text + "unfix pull\n"
 
 

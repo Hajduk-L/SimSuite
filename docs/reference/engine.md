@@ -25,7 +25,7 @@ LammpsBinding.attach(self, lmp: lammps, cell: ReadableCell) -> None             
 Protocol(phases: tuple[Phase, ...], timestep: float = 0.0005, thermo: int = 100, dump_every: int = 100)   # timestep in ps
 Phase(type: str, steps: int = 0, temp: float | None = None, press: float | None = None, couple: str = "iso",
       density: float | None = None, seed: int | None = None, etol: float = 0.0, ftol: float = 1e-3, maxiter: int = 1000,
-      restraints: tuple[tuple[int, int], ...] = (), k: float = 5.0, r0: float = 1.54)   # cell indices, k in eV/Å², r0 in Å
+      restraints: tuple[tuple[float, ...], ...] = (), k: float = 1.0, r0: float = 1.54)   # (i, j) or (i, j, start distance), k in eV/Å², r0 in Å
 Protocol.load(path: Path) -> Protocol                                            # YAML
 
 lammps_io.write_atomic(cell: ReadableCell, path: Path) -> None                    # data file for units metal, atom_style atomic, one type per element with mass
@@ -42,6 +42,8 @@ Protocol files and stage examples: {doc}`configuration`.
 - Thermostat and barostat damp with a fixed 100 and 1000 time steps.
 - `seed` creates start velocities at `temp`, without `seed` the cell velocities apply.
 - `restraints`: harmonic pull per atom pair through `fix restrain bond` with `fix_modify energy yes`, only during this phase. The engine maps cell indices to LAMMPS IDs and `k` for `real` to kcal/mol/Å².
+- Energy `k (r - r0)²`, force `2 k Δ`. With a start distance the target distance moves from the start to `r0` during an MD phase, so Δ stays small. Without a start distance `r0` applies at once.
+- `fix restrain` always needs both `r0start` and `r0stop`, otherwise LAMMPS reads the next `bond` as a number.
 - `deform`: box isotropically from the current edge to the edge from mass and `density`, NVT at `temp`, `remap x`.
 - `write_data` after every phase, at the end `<name>_out.data` for inspection. The engine builds the new cell through `CellDraft` from the state of the running instance.
 - `LammpsBinding.prepare` returns `order`, the cell index per LAMMPS ID (OpenFF sorts by molecule). The engine sets `atom_modify map yes sort 0 0` and reorders on extraction.
