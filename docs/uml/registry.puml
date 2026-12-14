@@ -1,0 +1,112 @@
+@startuml registry
+!pragma layout elk
+skinparam backgroundColor white
+skinparam defaultFontName Helvetica
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam class {
+  BackgroundColor<<abstract>> #cfe2ff
+  BorderColor<<abstract>> #084298
+  BackgroundColor<<impl>> #d1e7dd
+  BorderColor<<impl>> #0f5132
+  BackgroundColor<<utility>> #ffffff
+  BorderColor<<utility>> #333333
+  BackgroundColor<<library>> #f8d7da
+  BorderColor<<library>> #842029
+}
+hide <<impl>> stereotype
+hide empty members
+
+package "Core: registry (knows neither YAML nor CLI)" as core {
+  abstract class "Registered ✔" as Registered <<abstract>> {
+    {static} +registry: dict[str, type]
+    {static} +name: str
+    {static} +package: str
+    +config: dict | None
+    +__init_subclass__(name: str | None = None) -> None
+    {static} +create(config: dict) -> Self
+    {static} +available() -> list[str]
+    {static} +version() -> str
+    .. Note ..
+    Direct subclass = root with its own registry.
+    Subclass with name registers on import.
+    create: type picks the class, the rest
+    goes to the constructor, nested
+    configurations are created recursively,
+    values converted into the annotated type
+    and config stored on the object.
+    version: importlib.metadata of package.
+  }
+}
+
+package "Roots: abstract classes of the blocks (examples)" as roots {
+  abstract class Engine <<abstract>>
+  abstract class Transformer <<abstract>>
+  abstract class Generator <<abstract>>
+  abstract class "CellStore ✔" as CellStore <<abstract>>
+}
+
+package "Specializations (examples)" as impls {
+  class LammpsEngine <<impl>> {
+    {static} name = "lammps"
+    +binary: str
+  }
+  class SimulationStage <<impl>> {
+    {static} name = "simulation"
+    +engine: Engine
+    +protocol: Path
+  }
+  class RDKitGenerator <<impl>> {
+    {static} name = "rdkit"
+    +recipe: str
+    .. Note ..
+    Recipes (D1) are a constructor argument,
+    not a registry entry.
+  }
+  class PackmolGenerator <<impl>> {
+    {static} name = "packmol"
+    +recipe: str
+  }
+  class "HDF5CellStore ✔" as HDF5CellStore <<impl>> {
+    {static} name = "hdf5"
+  }
+}
+
+package "Edge: configuration" as cfg {
+  class "config ✔" as config << (U,#ffffff) utility >> {
+    +load(path: Path) -> dict
+    +override(cfg: dict, sets: list[str]) -> dict
+    .. Note ..
+    The only place that knows YAML.
+    override applies values from --set.
+    Hands plain dicts to create.
+  }
+}
+
+package "External libraries" as ext {
+  class PyYAML << (L,#f8d7da) library >>
+}
+
+Registered <|-- Engine
+Registered <|-- Transformer
+Registered <|-- Generator
+Registered <|-- CellStore
+Engine <|-- LammpsEngine
+Transformer <|-- SimulationStage
+Generator <|-- RDKitGenerator
+Generator <|-- PackmolGenerator
+CellStore <|-- HDF5CellStore
+SimulationStage --> "1" Engine : create builds recursively
+config ..> Registered : dict an create
+config ..> PyYAML
+
+legend right
+  | Color | Meaning |
+  |<#cfe2ff> blue | abstract class |
+  |<#d1e7dd> green | specialization |
+  |<#ffffff> white | <<utility>>: function module, no instances |
+  |<#f8d7da> red | external library |
+  | underlined | class attribute, class method |
+endlegend
+@enduml

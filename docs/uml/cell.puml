@@ -1,0 +1,185 @@
+@startuml cell
+!pragma layout elk
+skinparam backgroundColor white
+skinparam defaultFontName Helvetica
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam class {
+  BackgroundColor<<data>> #fff3cd
+  BorderColor<<data>> #664d03
+  BackgroundColor<<builder>> #fff3cd
+  BorderColor<<builder>> #664d03
+  BackgroundColor<<Protocol>> #cfe2ff
+  BorderColor<<Protocol>> #084298
+  BackgroundColor<<abstract>> #cfe2ff
+  BorderColor<<abstract>> #084298
+  BackgroundColor<<impl>> #d1e7dd
+  BorderColor<<impl>> #0f5132
+  BackgroundColor<<utility>> #ffffff
+  BorderColor<<utility>> #333333
+  BackgroundColor<<library>> #f8d7da
+  BorderColor<<library>> #842029
+}
+hide <<impl>> stereotype
+hide empty members
+
+package "Core: data model (knows neither files nor tools)" as core {
+  interface "ReadableCell ✔" as ReadableCell <<Protocol>> {
+    +structure: Structure
+    +topology: Topology | None
+    +forcefield: ForceFieldParams | None
+    +meta: Meta
+    +materialize() -> ReadableCell
+    .. Note ..
+    Pure type interface (typing.Protocol),
+    no runtime code, for the type checker only.
+    Functions that only read expect this type.
+  }
+  class "Cell ✔" as Cell << (D,#fff3cd) data >> {
+    +structure: Structure
+    +topology: Topology | None
+    +forcefield: ForceFieldParams | None
+    +meta: Meta
+    -source: FieldSource | None
+    +/molecule_ids: int64[N]
+    +/unwrapped: float64[N, 3]
+    +materialize() -> Cell
+    +edit() -> CellDraft
+  }
+  class "CellDraft ✔" as CellDraft << (B,#fff3cd) builder >> {
+    +CellDraft(parent: Cell | None)
+    +structure, topology, forcefield, meta (mutable)
+    +cell: Cell
+    .. Note ..
+    with cell.edit() as draft: ...
+    afterwards draft.cell is a new cell.
+  }
+  class "Structure ✔" as Structure << (D,#fff3cd) data >> {
+    +positions: float64[N, 3] Å
+    +elements: str[N]
+    +box: float64[3, 3] Å
+    +origin: float64[3] Å
+    +pbc: bool[3]
+    +velocities: float64[N, 3] Å/ps | None
+    +image_flags: int32[N, 3] | None
+    +/masses: float64[N] g/mol
+  }
+  class "Topology ✔" as Topology << (D,#fff3cd) data >> {
+    +bonds: int64[M, 2]
+    +bond_orders: float64[M]
+    +formal_charges: int8[N] | None
+    +monomer_ids: int64[N] | None
+    +head_tail: int8[N] | None
+    +/angles: int64[A, 3]
+    +/dihedrals: int64[D, 4]
+  }
+  class "ForceFieldParams ✔" as ForceFieldParams << (D,#fff3cd) data >> {
+    +name: str
+    +atom_types: str[N]
+    +charges: float64[N] e
+    +terms: dict[str, ForceFieldTerm]
+    +special_bonds: float64[2, 3]
+  }
+  class "ForceFieldTerm ✔" as ForceFieldTerm << (D,#fff3cd) data >> {
+    +style: str
+    +atoms: int64[K, n]
+    +type_ids: int64[K]
+    +coeffs: float64[T, p]
+  }
+  class "Meta ✔" as Meta << (D,#fff3cd) data >> {
+    +format_version: int
+    +cell_id: str
+    +field_hashes: dict[str, str]
+    +parent_id: str | None
+    +input_hash: str
+    +seed: int
+    +spec, recipe, provenance: dict
+    +created: str
+    +properties: dict[str, float] | None
+    +status: str | None
+    +reason: list[str] | None
+    +run: str | None
+  }
+  class "hashing ✔" as hashing << (U,#ffffff) utility >> {
+    +field_hash(key: str, value) -> str
+    +fingerprint(cell: ReadableCell) -> dict[str, str]
+    +combine(hashes: list[str]) -> str
+    +cell_id(field_hashes) -> str
+    +input_hash(spec, recipe, seed, versions) -> str
+  }
+  class "derived ✔" as derived << (U,#ffffff) utility >> {
+    +masses(s: Structure) -> ndarray
+    +angles(t: Topology) -> ndarray
+    +dihedrals(t: Topology) -> ndarray
+    +molecule_ids(c: ReadableCell) -> ndarray
+    +unwrap(c: ReadableCell) -> ndarray
+    .. Note ..
+    Computes the attributes marked with /.
+    Accessed like a field (cell.structure.masses),
+    computed and cached on first access,
+    never stored.
+  }
+
+  ReadableCell <|.. Cell : satisfies
+  Cell *-- "1" Structure
+  Cell *-- "0..1" Topology
+  Cell *-- "0..1" ForceFieldParams
+  Cell *-- "1" Meta
+  ForceFieldParams *-- "1..*" ForceFieldTerm
+  Cell ..> CellDraft : edit()
+  CellDraft ..> Cell : creates new cell
+  CellDraft ..> hashing : hashes of the new cell
+  Cell ..> hashing : checks lazily loaded fields
+  Structure ..> derived : /masses
+  Topology ..> derived : /angles, /dihedrals
+  Cell ..> derived : /molecule_ids, /unwrapped
+}
+
+package "Edge: persistence (disk, database)" as persist {
+  abstract class "CellStore ✔" as CellStore <<abstract>> {
+    +save(cell: ReadableCell, path: Path) -> Path
+    +load(path: Path) -> Cell
+  }
+  abstract class "FieldSource ✔" as FieldSource <<abstract>> {
+    +keys() -> set[str]
+    +load(field: str) -> ndarray
+    +shape(field: str) -> tuple[int, ...]
+  }
+  class "HDF5CellStore ✔" as HDF5CellStore <<impl>> {
+    +migrations: dict[int, Callable]
+  }
+  class "HDF5FieldSource ✔" as HDF5FieldSource <<impl>> {
+    +path: Path
+  }
+  CellStore <|-- HDF5CellStore
+  FieldSource <|-- HDF5FieldSource
+  HDF5CellStore ..> HDF5FieldSource : creates
+}
+
+package "External libraries" as ext {
+  class h5py << (L,#f8d7da) library >>
+  class "ase.data" as ase << (L,#f8d7da) library >>
+  class scipy << (L,#f8d7da) library >>
+}
+
+Cell --> "0..1" FieldSource : loads fields lazily
+Cell <.. CellStore : load, save
+HDF5CellStore ..> h5py
+HDF5FieldSource ..> h5py
+derived ..> ase : masses
+derived ..> scipy : graph
+
+
+
+
+legend right
+  | Color | Meaning |
+  |<#fff3cd> yellow | dataclass / builder |
+  |<#cfe2ff> blue | abstract class, interface |
+  |<#d1e7dd> green | specialization |
+  |<#ffffff> white | <<utility>>: function module, no instances |
+  |<#f8d7da> red | external library |
+  | / | derived attribute (computed, not stored) |
+endlegend
+@enduml

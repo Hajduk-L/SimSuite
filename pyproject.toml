@@ -1,0 +1,5 @@
+# The sub-packages live under packages/<name>/ with their own pyproject.toml, see docs/packaging/packaging.md.
+[tool.pytest.ini_options]
+testpaths = ["packages/*/tests"]
+pythonpath = ["packages/core/tests"]
+addopts = "-p cellhelpers"

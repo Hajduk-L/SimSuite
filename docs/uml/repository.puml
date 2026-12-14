@@ -1,0 +1,139 @@
+@startuml repository
+!pragma layout elk
+skinparam backgroundColor white
+skinparam defaultFontName Helvetica
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam class {
+  BackgroundColor<<data>> #fff3cd
+  BorderColor<<data>> #664d03
+  BackgroundColor<<Protocol>> #cfe2ff
+  BorderColor<<Protocol>> #084298
+  BackgroundColor<<abstract>> #cfe2ff
+  BorderColor<<abstract>> #084298
+  BackgroundColor<<impl>> #d1e7dd
+  BorderColor<<impl>> #0f5132
+  BackgroundColor<<library>> #f8d7da
+  BorderColor<<library>> #842029
+  BackgroundColor<<table>> #e2e3e5
+  BorderColor<<table>> #41464b
+}
+hide <<impl>> stereotype
+hide empty members
+
+package "Registry (see registry.md)" as reg {
+  abstract class Registered <<abstract>> {
+    {static} +create(config: dict) -> Self
+  }
+}
+
+package "Edge: cell database" as repo {
+  abstract class CellRepository <<abstract>> {
+    +add(cell: ReadableCell) -> str
+    +get(cell_id: str) -> Cell
+    +query(where: list[str]) -> list[Meta]
+    +history(cell_id: str) -> list[Meta]
+    +resolve(cell_id: str) -> str
+    .. Note ..
+    Stores decided cells, does not judge.
+    accepted: blobs and row, rejected: row only.
+    Rejected setup: query by input_hash.
+    Append only, never change or delete.
+    IDs as prefix of 8+ characters, ambiguous = error.
+  }
+  class PostgresRepository <<impl>> {
+    {static} name = "postgres"
+    +dsn: str
+    +schema: str
+    +tables: dict[str, str]
+    +blobs: BlobStore
+    +port: int
+    +node: Node
+    .. Note ..
+    Your own PostgreSQL, reached through the node.
+    Rows through SQL,
+    one transaction, ON CONFLICT DO NOTHING.
+  }
+  abstract class BlobStore <<abstract>> {
+    +upload(data: bytes, key: str) -> str
+    +download(file_id: str) -> bytes
+    .. Note ..
+    <ab>/<hash>.h5, one field per file,
+    equal fields stored once.
+  }
+  class DirectoryBlobStore <<impl>> {
+    {static} name = "directory"
+    +path: str
+    +node: Node
+  }
+  class BlobFieldSource <<impl>> {
+    +store: BlobStore
+    +file_ids: dict[str, str]
+  }
+  CellRepository <|-- PostgresRepository
+  BlobStore <|-- DirectoryBlobStore
+  CellRepository --> "1" BlobStore
+  BlobFieldSource --> "1" BlobStore
+  PostgresRepository ..> BlobFieldSource : get creates
+}
+
+package "Core: data model (see cell.md)" as core {
+  interface ReadableCell <<Protocol>>
+  class Cell << (D,#fff3cd) data >> {
+    +meta: Meta
+  }
+  class Meta << (D,#fff3cd) data >> {
+    +cell_id: str
+    +field_hashes: dict[str, str]
+    +parent_id: str | None
+    +input_hash: str
+    +seed: int
+    +created: str
+    +status: str | None
+    +reason: list[str] | None
+    +run: str | None
+    +spec, recipe, provenance: dict
+    +properties: dict[str, float] | None
+  }
+  ReadableCell <|.. Cell
+  Cell *-- "1" Meta
+}
+
+package "Edge: persistence of a cell (see cell.md)" as persist {
+  abstract class FieldSource <<abstract>> {
+    +keys() -> set[str]
+    +load(field: str) -> ndarray
+  }
+  class HDF5CellStore <<impl>> {
+    {static} name = "hdf5"
+    .. Note ..
+    Here only for workdir and export.
+  }
+}
+
+
+package "External libraries" as ext {
+  class psycopg << (L,#f8d7da) library >>
+  class h5py << (L,#f8d7da) library >>
+}
+
+Registered <|-- CellRepository
+Registered <|-- BlobStore
+FieldSource <|-- BlobFieldSource
+Cell --> "0..1" FieldSource : loads fields
+CellRepository ..> Meta : row, result
+CellRepository ..> Cell : add, get
+PostgresRepository ..> psycopg
+BlobFieldSource ..> h5py
+HDF5CellStore ..> h5py
+
+legend right
+  | Color | Meaning |
+  |<#fff3cd> yellow | dataclass |
+  |<#cfe2ff> blue | abstract class, interface |
+  |<#d1e7dd> green | specialization |
+  |<#f8d7da> red | external library |
+  | underlined | class attribute, class method |
+endlegend
+@enduml

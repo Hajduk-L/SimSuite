@@ -1,0 +1,90 @@
+@startuml executor
+!pragma layout elk
+skinparam backgroundColor white
+skinparam defaultFontName Helvetica
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam class {
+  BackgroundColor<<data>> #fff3cd
+  BorderColor<<data>> #997404
+  BackgroundColor<<abstract>> #cfe2ff
+  BorderColor<<abstract>> #084298
+  BackgroundColor<<impl>> #d1e7dd
+  BorderColor<<impl>> #0f5132
+  BackgroundColor<<utility>> #ffffff
+  BorderColor<<utility>> #333333
+}
+hide <<impl>> stereotype
+hide empty members
+
+package "Core: simsuite-core" as core {
+  class "Node ✔" as Node <<data>> {
+    +read(path: str) -> bytes
+    +write(path: str, data: bytes) -> None
+    +execute(command: list[str]) -> bytes
+  }
+  abstract class "Transport ✔" as Transport <<abstract>> {
+    +execute(address: str, command: list[str]) -> bytes
+  }
+  class "HDF5CellStore ✔" as Store <<impl>> {
+    name = "hdf5"
+  }
+  abstract class "Registered ✔" as Registered <<abstract>>
+}
+
+package "Engine: simsuite-engine" as engine {
+  class "Job ✔" as Job <<data>> {
+    +cell: Cell
+    +recipe: dict
+    +workdir: str
+    +run() -> Cell
+    +files() -> dict[str, bytes]
+    {static} +load(workdir: Path) -> Job
+    .. Note ..
+    recipe = engine and protocol as plain YAML,
+    the engine works in <workdir>/run.
+  }
+  abstract class "Executor ✔" as Executor <<abstract>> {
+    +run(job: Job) -> Cell
+  }
+  class "LocalExecutor ✔" as Local <<impl>> {
+    name = "local"
+    .. Note ..
+    job.run() in this process.
+  }
+  class "RemoteExecutor ✔" as Remote <<impl>> {
+    name = "remote"
+    +node: Node
+    +command: list[str]
+    +launch(workdir: str) -> None
+    .. Note ..
+    cell.h5 and recipe.yaml to the node,
+    command + [workdir] there, result.h5 back.
+  }
+  class "BatchExecutor" as Batch <<impl>> {
+    open: launch submits and waits
+  }
+  class "run ✔" as Run <<utility>> {
+    python -m simsuite.engine.run <job dir>
+    +main(argv: list[str] | None) -> None
+  }
+  abstract class "Engine ✔" as Engine <<abstract>> {
+    +run(cell, protocol, workdir) -> Cell
+  }
+}
+
+Registered <|-- Executor
+Registered <|-- Engine
+Executor <|-- Local
+Executor <|-- Remote
+Remote <|-- Batch
+Executor ..> Job : run
+Local ..> Job : run
+Remote --> Node : write, execute, read
+Node o-- Transport
+Remote ..> Run : starts on the node
+Run ..> Job : load, run
+Job ..> Engine : create, run
+Job ..> Store : cell.h5, result.h5
+@enduml

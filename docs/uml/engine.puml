@@ -1,0 +1,163 @@
+@startuml engine
+!pragma layout elk
+skinparam backgroundColor white
+skinparam defaultFontName Helvetica
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam class {
+  BackgroundColor<<data>> #fff3cd
+  BorderColor<<data>> #664d03
+  BackgroundColor<<abstract>> #cfe2ff
+  BorderColor<<abstract>> #084298
+  BackgroundColor<<impl>> #d1e7dd
+  BorderColor<<impl>> #0f5132
+  BackgroundColor<<utility>> #ffffff
+  BorderColor<<utility>> #333333
+  BackgroundColor<<library>> #f8d7da
+  BorderColor<<library>> #842029
+}
+hide <<impl>> stereotype
+hide empty members
+
+package "Block 2: Engine" as engine {
+  abstract class "Engine ✔" as Engine <<abstract>> {
+    +run(cell: Cell, protocol: Protocol, workdir: Path) -> Cell
+  }
+  class "LammpsEngine ✔" as LammpsEngine <<impl>> {
+    {static} name = "lammps"
+    +potential: Potential
+    .. Note ..
+    Python module, one instance per protocol,
+    write_data after every phase,
+    new cell through CellDraft.
+  }
+  abstract class "Potential ✔" as Potential <<abstract>> {
+    {static} units: str
+    {static} groups: tuple[str, ...]
+    +check(cell) -> None
+    .. Note ..
+    Engine-neutral: what a potential is.
+  }
+  abstract class "Binding ✔" as Binding <<abstract>> {
+    {static} bindings: dict[type[Potential], type[Binding]]
+    +potential: Potential
+    {static} +of(potential) -> Binding
+    .. Note ..
+    Each direct subclass is the binding
+    root of one engine, keyed by potential class.
+  }
+  abstract class "LammpsBinding ✔" as LammpsBinding <<abstract>> {
+    +prepare(cell, prefix: Path) -> tuple[str, ndarray]
+    +attach(lmp, cell) -> None
+  }
+  class "OpenFFLammps ✔" as OpenFFLammps <<impl>> {
+    {static} potential = OpenFFPotential
+  }
+  class "UMALammps ✔" as UMALammps <<impl>> {
+    {static} potential = UMAPotential
+    .. Note ..
+    fix external, guarded callback.
+  }
+  class "DPA4Lammps ✔" as DPA4Lammps <<impl>> {
+    {static} potential = DPA4Potential
+    .. Note ..
+    pair_style deepmd, default_plugin.
+  }
+  class "OpenFFPotential ✔" as OpenFFPotential <<impl>> {
+    {static} name = "openff"
+    {static} units = "real"
+    +force_field: str
+    +charges: str
+  }
+  class "UMAPotential ✔" as UMAPotential <<impl>> {
+    {static} name = "uma"
+    {static} units = "metal"
+    +model: str = "uma-s-1p1"
+    +task: str = "omol"
+    +device: str = "cuda"
+  }
+  class "DPA4Potential ✔" as DPA4Potential <<impl>> {
+    {static} name = "dpa4"
+    {static} units = "metal"
+    +model: Path
+    +plugin: str | None
+    +charge_spin: bool = True
+    .. Note ..
+    pair_style deepmd, .pt2 frozen per node.
+  }
+  class "Protocol ✔" as Protocol << (D,#fff3cd) data >> {
+    +phases: tuple[Phase, ...]
+    +timestep: float
+    +thermo: int
+    +dump_every: int
+    {static} +load(path: Path) -> Protocol
+  }
+  class "Phase ✔" as Phase << (D,#fff3cd) data >> {
+    +type: str
+    +steps, temp, press, couple,
+    density, seed, etol, ftol, maxiter,
+    restraints, k, r0
+    .. Note ..
+    minimize, nve, nvt, npt, deform.
+    Always metal: K, bar, ps, g/cm³.
+  }
+  class "lammps_io ✔" as lammps_io << (U,#ffffff) utility >> {
+    +write_atomic(cell, path)
+    +extract(lmp, order, units) -> dict
+  }
+  class "valence ✔" as valence << (U,#ffffff) utility >> {
+    +charge(cell) -> int
+    +unpaired(cell) -> int
+  }
+  Engine <|-- LammpsEngine
+  Potential <|-- OpenFFPotential
+  Potential <|-- UMAPotential
+  Potential <|-- DPA4Potential
+  LammpsEngine o-- "1" Potential
+  Binding <|-- LammpsBinding
+  LammpsBinding <|-- OpenFFLammps
+  LammpsBinding <|-- UMALammps
+  LammpsBinding <|-- DPA4Lammps
+  Binding o-- "1" Potential
+  LammpsEngine ..> LammpsBinding : of(potential)
+  OpenFFLammps ..> OpenFFPotential
+  UMALammps ..> UMAPotential
+  DPA4Lammps ..> DPA4Potential
+  UMALammps ..> valence : charge, spin
+  DPA4Lammps ..> valence
+  OpenFFLammps ..> lammps_io
+  UMALammps ..> lammps_io
+  DPA4Lammps ..> lammps_io
+  LammpsEngine ..> Protocol
+  Protocol *-- "1..*" Phase
+  LammpsEngine ..> lammps_io
+}
+
+package "Core" as core {
+  class "Cell ✔" as Cell << (D,#fff3cd) data >>
+}
+
+package "Libraries" as ext {
+  class "lammps (Python)" as lmp << (L,#f8d7da) library >>
+  class "openff-toolkit, interchange, nagl" as openff << (L,#f8d7da) library >>
+  class "fairchem-core, fairchem-lammps" as fairchem << (L,#f8d7da) library >>
+  class "deepmd-kit 3.2 (PyTorch)" as deepmd << (L,#f8d7da) library >>
+}
+
+Engine ..> Cell
+LammpsEngine ..> lmp
+OpenFFLammps ..> openff
+UMALammps ..> fairchem
+DPA4Lammps ..> deepmd
+
+legend right
+  | Color | Meaning |
+  |<#fff3cd> yellow | dataclass |
+  |<#cfe2ff> blue | abstract class (registry root) |
+  |<#d1e7dd> green | specialization |
+  |<#ffffff> white | <<utility>>: function module |
+  |<#f8d7da> red | external library |
+  | ✔ | implemented |
+endlegend
+@enduml

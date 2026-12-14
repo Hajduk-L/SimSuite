@@ -1,0 +1,12 @@
+# Docs build, from the repository root:
+#   pip install -r docs/requirements.txt && sphinx-build -W docs docs/_build
+sphinx==9.2.0
+myst-parser==5.2.0
+pydata-sphinx-theme==0.25.0
+sphinx-design==0.8.0
+sphinxcontrib-mermaid==2.1.1
+# autodoc imports the sub-packages from this checkout
+-e packages/core
+-e packages/build
+-e packages/engine
+-e packages/repository

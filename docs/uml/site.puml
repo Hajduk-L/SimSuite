@@ -1,0 +1,152 @@
+@startuml site
+!pragma layout elk
+skinparam backgroundColor white
+skinparam defaultFontName Helvetica
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam class {
+  BackgroundColor<<data>> #fff3cd
+  BorderColor<<data>> #997404
+  BackgroundColor<<abstract>> #cfe2ff
+  BorderColor<<abstract>> #084298
+  BackgroundColor<<impl>> #d1e7dd
+  BorderColor<<impl>> #0f5132
+  BackgroundColor<<library>> #f8d7da
+  BorderColor<<library>> #842029
+}
+hide <<impl>> stereotype
+hide empty members
+
+package "Local, never committed" as local {
+  class "site.yaml" as yaml <<data>> {
+    node, hub, members, services
+  }
+  class ".env" as env <<data>> {
+    credentials
+  }
+}
+
+package "Core: simsuite-core" as core {
+  class "Site ✔" as Site <<data>> {
+    +node: Node
+    +hub: Node | None
+    +members: list[Node]
+    +services: dict[str, dict]
+    {static} +load(path: Path | None) -> Site
+    +peer(name: str) -> Node
+    +service(name: str, root: type) -> Any
+    +create(root: type, config: dict) -> Any
+    +expand(text: str) -> Any
+    .. Note ..
+    Only entered nodes are reachable.
+    Keys node in a config
+    become the entered Node.
+    ${node.<setting>} is expanded and
+    enters config, local arguments
+    come from the node and do not.
+  }
+  class "Node ✔" as Node <<data>> {
+    +name: str
+    +address: str
+    +transport: Transport
+    +settings: dict
+    +endpoint(port: int) -> tuple[str, int]
+    +read(path: str) -> bytes
+    +write(path: str, data: bytes) -> None
+    +execute(command: list[str]) -> bytes
+  }
+  abstract class "Transport ✔" as Transport <<abstract>> {
+    +endpoint(address: str, port: int) -> tuple[str, int]
+    +read(address: str, path: str) -> bytes
+    +write(address: str, path: str, data: bytes) -> None
+    +execute(address: str, command: list[str]) -> bytes
+  }
+  class "Direct ✔" as Direct <<impl>> {
+    name = "direct"
+  }
+  class "Ssh ✔" as Ssh <<impl>> {
+    name = "ssh"
+    +user: str | None
+    +options: list[str]
+  }
+  abstract class "Registered ✔" as Registered <<abstract>> {
+    {static} +local: tuple[str, ...]
+    {static} +create(config: dict, local: dict | None) -> Self
+  }
+}
+
+package "Engine: simsuite-engine" as engine {
+  abstract class "Engine ✔" as Engine <<abstract>>
+  abstract class "Potential ✔" as Potential <<abstract>>
+  class "LammpsEngine ✔" as Lammps <<impl>> {
+    name = "lammps"
+    {field} local = ("node",)
+    +node: Node
+    .. Note ..
+    meta.run = node name : workdir
+  }
+  class "UMAPotential ✔" as UMA <<impl>> {
+    name = "uma"
+    {field} local = ("device",)
+    +device: str
+  }
+  class "DPA4Potential ✔" as DPA4 <<impl>> {
+    name = "dpa4"
+    +model: Path
+    .. Note ..
+    model: ${node.models}/... in the recipe
+  }
+}
+
+package "Edge: simsuite-repository" as repo {
+  abstract class "CellRepository ✔" as CellRepository <<abstract>> {
+    +blobs: BlobStore
+  }
+  class "PostgresRepository ✔" as Postgres <<impl>> {
+    name = "postgres"
+    +port: int
+    +node: Node
+  }
+  abstract class "BlobStore ✔" as BlobStore <<abstract>> {
+    +upload(data: bytes, key: str) -> str
+    +download(file_id: str) -> bytes
+  }
+  class "DirectoryBlobStore ✔" as Directory <<impl>> {
+    name = "directory"
+    +path: str
+    +node: Node
+  }
+}
+
+package "Plugins (own packages)" as plugins {
+  class "Connector" as Connector <<impl>> {
+    entry point simsuite.plugins
+  }
+}
+
+yaml --> Site : load
+env --> Site : environment
+Site o-- Node
+Node o-- Transport
+Transport <|-- Direct
+Transport <|-- Ssh
+Registered <|-- Transport
+Registered <|-- CellRepository
+Registered <|-- BlobStore
+CellRepository <|-- Postgres
+BlobStore <|-- Directory
+CellRepository o-- BlobStore
+Postgres --> Node : endpoint
+Directory --> Node : read, write
+Site ..> CellRepository : service
+Site ..> Registered : create
+Registered <|-- Engine
+Registered <|-- Potential
+Engine <|-- Lammps
+Potential <|-- UMA
+Potential <|-- DPA4
+Lammps o-- Potential
+Lammps --> Node : name
+Connector ..> Registered : registers
+@enduml
