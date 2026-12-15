@@ -9,8 +9,8 @@ from simsuite.engine import Binding, DPA4Potential, Engine, LammpsBinding, OpenF
 from simsuite.engine.lammps_binding import DPA4Lammps, OpenFFLammps, UMALammps
 
 # input_hash of {"spec": {}, "recipe": engine.config, "seed": 1, "versions": {"simsuite": "0.1.0"}} before the split,
-# uma changed on purpose: device is a local argument of the node and no longer part of the recipe
-HASHES = {"uma": ({"type": "uma", "device": "cuda"}, "c4ac89424368a72c77b28e02cb983ce653cd395216ae58028764905d83e28dee"),
+# uma changed on purpose: device is a local argument of the node and no longer part of the recipe, default model uma-s-1p2p1
+HASHES = {"uma": ({"type": "uma", "device": "cuda"}, "75a8b2a3b82dee8554f120215cb563e142c00dd76d702a71240aedda8964e1a4"),
           "openff": ({"type": "openff"}, "7331cadcf70d1f618729bb877d79dea4f3f6e3a623812279248e0f48f15365ea"),
           "dpa4": ({"type": "dpa4", "model": "m.pt2"}, "1618adf358b42d77b1fac0ddce48fa9e334c5ae10ad73851c75aa450258e19c9")}
 
@@ -61,3 +61,26 @@ def test_check_cell_groups() -> None:
     assert OpenFFPotential.groups == ("structure", "topology") and UMAPotential.groups == ("structure",)
     with pytest.raises(ValueError, match="topology"):
         OpenFFPotential().check(cell)
+
+
+def test_uma_predictor_per_composition(monkeypatch: pytest.MonkeyPatch) -> None:
+    """merge_mole fixes the predictor to one composition: reuse it for the same cell, load a new one after the atom count changes."""
+    import sys
+    import types
+    from simsuite.build import BiasedPacker, RDKitFragmentBuilder, groups
+    from simsuite.build.rewire import connect
+    from simsuite.build.spec import PolymerSpec
+    from simsuite.engine.uma import predictor
+    monkeypatch.setitem(sys.modules, "fairchem.core", types.SimpleNamespace(pretrained_mlip=types.SimpleNamespace(get_predict_unit=lambda *a, **kw: object())))
+    monkeypatch.setitem(sys.modules, "fairchem.lammps.lammps_fc", types.SimpleNamespace(FIX_EXT_ID="ext", FIX_EXTERNAL_CMD="", FixExternalCallback=lambda **kw: None))
+    spec = PolymerSpec(name="PMMA", monomer="[*]CC([*])(C)C(=O)OC", units=4, chains=2, p_r=0.77, density=1.18)
+    cell = BiasedPacker().generate(spec, RDKitFragmentBuilder(length=2).build(spec, seed=1), seed=1)
+    heads, tails = groups.ends(cell)
+    joined = connect(cell, [(int(next(t for t in tails if cell.molecule_ids[t] != cell.molecule_ids[heads[0]])), int(heads[0]))])[0]
+    lmp, loaded = types.SimpleNamespace(command=lambda c: None, set_fix_external_callback=lambda *a: None), []
+    predictor.cache_clear()
+    for c in (cell, cell, joined):
+        UMALammps(UMAPotential(device="cpu")).attach(lmp, c)
+        loaded.append(lmp._predictor)
+    predictor.cache_clear()
+    assert loaded[0] is loaded[1] and loaded[2] is not loaded[0]

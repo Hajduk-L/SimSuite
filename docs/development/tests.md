@@ -13,6 +13,7 @@ pytest packages/core/tests packages/repository/tests       # one role
 | Variable | Enables |
 |---|---|
 | `SIMSUITE_TEST_DEVICE` | Device for UMA tests, default `cpu` |
+| `SIMSUITE_TEST_UMA_MODEL` | UMA model for UMA tests, default the default of `UMAPotential` |
 | `SIMSUITE_TEST_DPA4_MODEL`, `SIMSUITE_TEST_DPA4_PLUGIN` | DPA4 engine test with a frozen `.pt2` and optional plugin path |
 | `SIMSUITE_TEST_REWIRE` | Rewire with a real MLP, `uma` or `dpa4` |
 | `SIMSUITE_TEST_DSN` | PostgreSQL backend test in a fresh temporary schema |

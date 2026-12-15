@@ -138,7 +138,8 @@ simsuite cell build pmma.yaml --set generator.bias=0
 - If single pairs fail, the cycle is repeated once with the same seed and only the successful pairs. Failed pairs are locked. A pure MLP minimization rarely brings ends 4 to 8 Å apart together, Polymatic uses the bond term of the force field for that.
 - The spring force `2 k Δ` must stay well below the holding force of a C-C bond (dissociation energy about 3.6 eV, holding force roughly 3 to 4 eV/Å). A hard pull with `k = 5` at 4 Å (about 25 eV/Å) tore the head C out of the chain with DPA4C in a test and released H2.
 - A cycle counts only if all new bonds are below 1.8 Å and no old bond is stretched beyond 2.0 Å. Otherwise the cell before the cycle stays, the failed pairs are locked (as pairs of units).
-- If a cycle forms no bond, `cutoff` grows by `step` up to `max_cutoff`. Stop at the target number of chains or after `max_cycles`.
+- If no eligible pair is left below `cutoff` (`eligible`), `cutoff` grows by `step` up to `max_cutoff`. Stop at the target number of chains or after `max_cycles`.
+- If only the `p_r` draw rejects all eligible pairs, the next cycle draws again. Otherwise the rewirer stopped in a test at 3 or 4 instead of 2 molecules with pairs at 4.8 to 5.9 Å left.
 - Every cycle is a new state through `CellDraft`, `meta.run` points to the run directory.
 - After bonding the rewirer recomputes `image_flags` along the bonds, otherwise a chain joined across the periodic boundary falls apart on unwrapping.
 

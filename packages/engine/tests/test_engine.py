@@ -118,7 +118,7 @@ def test_uma_minimize(tmp_path: Path) -> None:
     import os
     from simsuite.engine import UMAPotential
     cell = pmma_pair()
-    out = LammpsEngine(UMAPotential(device=os.environ.get("SIMSUITE_TEST_DEVICE", "cpu"))).run(cell, Protocol((Phase("minimize", maxiter=100),)), tmp_path / "uma")
+    out = LammpsEngine(UMAPotential(model=os.environ.get("SIMSUITE_TEST_UMA_MODEL", UMAPotential.model), device=os.environ.get("SIMSUITE_TEST_DEVICE", "cpu"))).run(cell, Protocol((Phase("minimize", maxiter=100),)), tmp_path / "uma")
     assert np.linalg.norm(np.diff(out.unwrapped[out.topology.bonds], axis=1)[:, 0], axis=1).max() < 1.8
     assert np.abs(out.unwrapped - cell.unwrapped).max() > 1e-3
 
@@ -183,6 +183,6 @@ def test_restraint_ramps_from_start_distance(gas: Cell, tmp_path: Path) -> None:
     pull = Phase("nvt", steps=3000, temp=5.0, seed=1, restraints=[(0, 26, start)], k=1.0, r0=3.8)
     assert pull.restraints == ((0, 26, start),) and Phase("minimize", restraints=[(0, 26)]).restraints == ((0, 26, 1.54),)
     assert f"bond 27 1 1.0 1.0 {start} 3.8" in Protocol((pull,)).commands("metal", "x", np.arange(27)[::-1] + 1)
-    out = LammpsEngine(ReversedLJ()).run(gas, Protocol((pull, Phase("minimize", maxiter=50)), timestep=0.002), tmp_path / "ramp")
+    out = LammpsEngine(LJ()).run(gas, Protocol((pull, Phase("minimize", maxiter=50)), timestep=0.002), tmp_path / "ramp")
     e = out.structure.positions[26] - out.structure.positions[0]
     assert abs(float(np.linalg.norm(e - np.rint(e / 12.0) * 12.0)) - 3.8) < 0.4
