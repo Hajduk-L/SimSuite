@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 
-ALLOWED_EMAIL = re.compile(r"^(noreply@anthropic\.com|noreply@github\.com|[\w.+-]+@users\.noreply\.github\.com)$")
+ALLOWED_EMAIL = re.compile(r"^(noreply@anthropic\.com|noreply@github\.com|[\w.+-]+@users\.noreply\.github\.com|l\.hajduk04@gmail\.com)$")   # noreply or the maintainer
 SKIP = (".svg",)                                                     # rendered from the checked .puml sources, encoded data gives false hits
 
 
@@ -19,7 +19,7 @@ def related(base: str) -> bool:
 
 
 def bad_emails(commits: list[str]) -> list[str]:
-    """Commits whose author or committer email is not a noreply address."""
+    """Commits whose author or committer email is neither a noreply address nor the maintainer's."""
     return [c[:7] for c in commits if not all(ALLOWED_EMAIL.match(e) for e in git("log", "-1", "--format=%ae%n%ce", c).split())]
 
 
@@ -44,7 +44,7 @@ def main(base: str) -> int:
     if not related(base):
         print(f"::error::history is not related to {base}, a branch from an old or foreign history must never be pushed here")
         return 1
-    errors = [f"author or committer email is not a noreply address in commit {c}" for c in bad_emails(git("rev-list", f"{base}..HEAD").split())]
+    errors = [f"author or committer email is not allowed in commit {c}" for c in bad_emails(git("rev-list", f"{base}..HEAD").split())]
     terms = [t.strip() for t in os.environ.get("FORBIDDEN_TERMS", "").splitlines() if t.strip()]
     if not terms:
         errors.append("secret FORBIDDEN_TERMS is not set")
