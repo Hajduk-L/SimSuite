@@ -109,6 +109,7 @@ package "Build method: Pack and Rewire" as build {
     .. Note ..
     Pull with caps to 3 Å, remove capping H,
     pull briefly to 1.54 Å, hold, minimize.
+    Empty draw despite eligible pairs: draw again.
   }
   class "groups ✔" as groups << (U,#ffffff) utility >> {
     +esters(cell: ReadableCell) -> ndarray

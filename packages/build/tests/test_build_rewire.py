@@ -168,3 +168,16 @@ def test_pull_with_caps_before_bonding(tmp_path: Path) -> None:
     (pull, n_pull, r_pull), (bond, n_bond, r_bond) = Recorder.runs
     assert (pull, bond) == ("pull", "bond") and r_pull == [3.0] and r_bond == [1.54, 1.54]
     assert n_pull == len(cell.structure.elements) and n_bond < n_pull
+
+
+def test_lost_draw_is_redrawn(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """If the draw rejects all pairs at max_cutoff, apply does not stop but draws again."""
+    cell, draws, real = packed(), [], ProximityRewirer.candidates
+
+    def first_lost(self: ProximityRewirer, *args) -> list[tuple[int, int]]:
+        draws.append(1)
+        return [] if len(draws) == 1 else real(self, *args)
+
+    monkeypatch.setattr(ProximityRewirer, "candidates", first_lost)
+    out = ProximityRewirer(Snap(), cutoff=24.0, max_cutoff=24.0, max_cycles=2, min_contact=0.0).apply(cell, tmp_path)
+    assert len(draws) == 2 and len(np.unique(out.molecule_ids)) < len(np.unique(cell.molecule_ids))

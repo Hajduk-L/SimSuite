@@ -36,13 +36,16 @@ class ProximityRewirer(Transformer, name="proximity"):
     seed: int = 0
 
     def apply(self, cell: Cell, workdir: Path) -> Cell:
-        """Cycles up to the target number of chains or max_cycles. If single pairs fail, repeat once with the successful pairs only."""
+        """Cycles up to the target number of chains or max_cycles. If single pairs fail, repeat once with the successful pairs only.
+        If only the p_r draw rejects all pairs, draw again, cutoff grows only when no eligible pair is left."""
         rng, cutoff, locked = np.random.default_rng(self.seed), self.cutoff, set()
         for cycle in range(self.max_cycles):
             if len(np.unique(cell.molecule_ids)) <= cell.meta.spec["chains"]:
                 break
             pairs = self.candidates(cell, cutoff, locked, rng)
             if not pairs:
+                if self.eligible(cell, cutoff, locked):
+                    continue
                 if cutoff >= self.max_cutoff:
                     break
                 cutoff = min(cutoff + self.step, self.max_cutoff)
@@ -78,27 +81,28 @@ class ProximityRewirer(Transformer, name="proximity"):
         return out, []
 
     def candidates(self, cell: ReadableCell, cutoff: float, locked: set, rng: np.random.Generator) -> list[tuple[int, int]]:
-        """Pairs (tail C, head C) below cutoff, shortest first, per molecule at most one new bond per cycle."""
-        spec, s, t = cell.meta.spec, cell.structure, cell.topology
+        """Draw eligible pairs by p_r at the junction, per molecule at most one new bond per cycle."""
+        mol, unit, signs, used, chosen = cell.molecule_ids, cell.topology.monomer_ids, groups.stereo(cell, ends=True), set(), []
+        for tail, head in self.eligible(cell, cutoff, locked):
+            ma, mb = mol[tail], mol[head]
+            racemo = signs[unit[tail]] != signs[unit[head]]
+            if ma not in used and mb not in used and rng.random() < (cell.meta.spec["p_r"] if racemo else 1 - cell.meta.spec["p_r"]):
+                used |= {ma, mb}
+                chosen.append((tail, head))
+        return chosen
+
+    def eligible(self, cell: ReadableCell, cutoff: float, locked: set) -> list[tuple[int, int]]:
+        """Pairs (tail C, head C) of different molecules below cutoff, not locked, without a too close zipper pair, shortest first."""
+        s, t = cell.structure, cell.topology
         heads, tails = groups.ends(cell)
         if not len(heads) or not len(tails):
             return []
         d = np.linalg.norm(minimum_image(s.positions[heads][None] - s.positions[tails][:, None], s.box), axis=2)
-        mol, unit, signs = cell.molecule_ids, t.monomer_ids, groups.stereo(cell, ends=True)
+        mol, unit, zipped = cell.molecule_ids, t.monomer_ids, self.zipper_pairs(cell)
         size = {m: len(np.unique(unit[mol == m])) for m in np.unique(mol)}
-        zipped, used, chosen = self.zipper_pairs(cell), set(), []
-        for a, b in sorted(zip(*np.nonzero(d < cutoff)), key=lambda ab: d[ab]):
-            tail, head = int(tails[a]), int(heads[b])
-            ma, mb = mol[tail], mol[head]
-            if ma == mb or ma in used or mb in used or (int(unit[tail]), int(unit[head])) in locked:
-                continue
-            if self.too_close(cell, zipped, ma, mb, size[ma]):
-                continue
-            racemo = signs[unit[tail]] != signs[unit[head]]
-            if rng.random() < (spec["p_r"] if racemo else 1 - spec["p_r"]):
-                used |= {ma, mb}
-                chosen.append((tail, head))
-        return chosen
+        pairs = [(int(tails[a]), int(heads[b])) for a, b in sorted(zip(*np.nonzero(d < cutoff)), key=lambda ab: d[ab])]
+        return [(tl, hd) for tl, hd in pairs if mol[tl] != mol[hd] and (int(unit[tl]), int(unit[hd])) not in locked
+                and not self.too_close(cell, zipped, mol[tl], mol[hd], size[mol[tl]])]
 
     def zipper_pairs(self, cell: ReadableCell) -> np.ndarray:
         """(P, 2) ester pairs of different molecules with weighted Motif score above threshold, empty without motifs."""
