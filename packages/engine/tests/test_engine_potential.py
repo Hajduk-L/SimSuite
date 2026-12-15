@@ -9,8 +9,8 @@ from simsuite.engine import Binding, DPA4Potential, Engine, LammpsBinding, OpenF
 from simsuite.engine.lammps_binding import DPA4Lammps, OpenFFLammps, UMALammps
 
 # input_hash of {"spec": {}, "recipe": engine.config, "seed": 1, "versions": {"simsuite": "0.1.0"}} before the split,
-# uma changed on purpose: device is a local argument of the node and no longer part of the recipe
-HASHES = {"uma": ({"type": "uma", "device": "cuda"}, "c4ac89424368a72c77b28e02cb983ce653cd395216ae58028764905d83e28dee"),
+# uma changed on purpose: device is a local argument of the node and no longer part of the recipe, default model uma-s-1p2p1
+HASHES = {"uma": ({"type": "uma", "device": "cuda"}, "75a8b2a3b82dee8554f120215cb563e142c00dd76d702a71240aedda8964e1a4"),
           "openff": ({"type": "openff"}, "7331cadcf70d1f618729bb877d79dea4f3f6e3a623812279248e0f48f15365ea"),
           "dpa4": ({"type": "dpa4", "model": "m.pt2"}, "1618adf358b42d77b1fac0ddce48fa9e334c5ae10ad73851c75aa450258e19c9")}
 

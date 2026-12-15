@@ -118,7 +118,7 @@ def test_uma_minimize(tmp_path: Path) -> None:
     import os
     from simsuite.engine import UMAPotential
     cell = pmma_pair()
-    out = LammpsEngine(UMAPotential(device=os.environ.get("SIMSUITE_TEST_DEVICE", "cpu"))).run(cell, Protocol((Phase("minimize", maxiter=100),)), tmp_path / "uma")
+    out = LammpsEngine(UMAPotential(model=os.environ.get("SIMSUITE_TEST_UMA_MODEL", UMAPotential.model), device=os.environ.get("SIMSUITE_TEST_DEVICE", "cpu"))).run(cell, Protocol((Phase("minimize", maxiter=100),)), tmp_path / "uma")
     assert np.linalg.norm(np.diff(out.unwrapped[out.topology.bonds], axis=1)[:, 0], axis=1).max() < 1.8
     assert np.abs(out.unwrapped - cell.unwrapped).max() > 1e-3
 

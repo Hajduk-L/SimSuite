@@ -19,7 +19,7 @@ LammpsBinding.prepare(self, cell: ReadableCell, prefix: Path) -> tuple[str, ndar
 LammpsBinding.attach(self, lmp: lammps, cell: ReadableCell) -> None              # callback after the header, default: nothing
 # OpenFFLammps, UMALammps, DPA4Lammps(LammpsBinding, potential=...)              # in lammps_binding.py, with guarded and default_plugin
 # OpenFFPotential(Potential, name="openff"): force_field: str = "openff_unconstrained-2.2.1.offxml", charges: str = "openff-gnn-am1bcc-1.0.0.pt"
-# UMAPotential(Potential, name="uma"): model: str = "uma-s-1p1", task: str = "omol", device: str = "cuda"   local = ("device",)
+# UMAPotential(Potential, name="uma"): model: str = "uma-s-1p2p1", task: str = "omol", device: str = "cuda"   local = ("device",)
 # DPA4Potential(Potential, name="dpa4"): model: Path, plugin: str | None = None, charge_spin: bool = True
 
 Protocol(phases: tuple[Phase, ...], timestep: float = 0.0005, thermo: int = 100, dump_every: int = 100)   # timestep in ps

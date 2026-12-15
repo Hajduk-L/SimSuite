@@ -89,7 +89,7 @@ def test_rewire_with_real_potential(tmp_path: Path) -> None:
     if not (kind := os.environ.get("SIMSUITE_TEST_REWIRE")):
         pytest.skip("SIMSUITE_TEST_REWIRE not set")
     from simsuite.engine import DPA4Potential, LammpsEngine, UMAPotential
-    potential = UMAPotential(device=os.environ.get("SIMSUITE_TEST_DEVICE", "cpu")) if kind == "uma" else DPA4Potential(model=Path(os.environ["SIMSUITE_TEST_DPA4_MODEL"]))
+    potential = UMAPotential(model=os.environ.get("SIMSUITE_TEST_UMA_MODEL", UMAPotential.model), device=os.environ.get("SIMSUITE_TEST_DEVICE", "cpu")) if kind == "uma" else DPA4Potential(model=Path(os.environ["SIMSUITE_TEST_DPA4_MODEL"]))
     cell, engine = packed(), LammpsEngine(potential)
     if density := os.environ.get("SIMSUITE_TEST_COMPRESS"):
         steps = int(os.environ.get("SIMSUITE_TEST_COMPRESS_STEPS", "10000"))

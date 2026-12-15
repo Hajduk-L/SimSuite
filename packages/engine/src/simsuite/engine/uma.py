@@ -36,7 +36,7 @@ class UMAPotential(Potential, name="uma"):
     package: ClassVar[str] = "fairchem-core"
     units: ClassVar[str] = "metal"
     local: ClassVar[tuple[str, ...]] = ("device",)                   # from the node, does not change input_hash
-    model: str = "uma-s-1p1"
+    model: str = "uma-s-1p2p1"
     task: str = "omol"
     device: str = "cuda"
 

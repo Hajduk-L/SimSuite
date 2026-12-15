@@ -73,7 +73,7 @@ package "Block 2: Engine" as engine {
   class "UMAPotential ✔" as UMAPotential <<impl>> {
     {static} name = "uma"
     {static} units = "metal"
-    +model: str = "uma-s-1p1"
+    +model: str = "uma-s-1p2p1"
     +task: str = "omol"
     +device: str = "cuda"
   }
