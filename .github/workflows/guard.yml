@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"                                # pinned docs requirements need 3.13
       - run: pip install -e "packages/core[test]" -e packages/build -e packages/engine -e packages/repository -r docs/requirements.txt
       - run: pytest
         env:
