@@ -36,6 +36,15 @@ def beispiel_function(i: int, s: str) -> str:
 - Die Commit Message ist immer eine kurze Beschreibung der Funktion bzw. Änderung, ein bis zwei Zeilen.
 - Keine Zusätze in Commit Messages: kein `Co-Authored-By` und kein Session-Link.
 
+## Öffentliches Repo
+
+- Das Repo ist öffentlich. Keine Details einer echten Installation: keine Server-, Host-, Plattform-, Benutzer- oder Institutsnamen, keine internen Pfade, Ports oder Datenbanknamen, keine Hardware einzelner Maschinen. Beispiele nutzen `example.org` und generische Namen (`compute-1`, `data-1`).
+- Installationsspezifisches steht nur in der lokalen `site.yaml` und `.env`, Anschlüsse an interne Plattformen in eigenen privaten Paketen.
+- Code, Doku und Commit Messages sind englisch.
+- Nie einen Branch pushen, dessen Historie nicht von `main` abstammt. Die alte Historie liegt nur im privaten Backup und kommt nie zurück.
+- Commits nur mit Noreply-Adressen oder der Adresse des Maintainers als Autor und Committer (Liste in `.github/guard.py`). Merges nach `main` nur über einen PR.
+- Die Prüfung `.github/workflows/guard.yml` muss grün sein, sie wird nie umgangen oder abgeschwächt.
+
 ## Nutzerfokus
 
 Zielgruppe sind Power User. Aufrufe über das Terminal sind gewollt.
