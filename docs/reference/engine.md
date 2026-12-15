@@ -62,6 +62,7 @@ Protocol files and stage examples: {doc}`configuration`.
 - `openff` needs a topology with bond orders, the cell is translated into RDKit molecules (one per molecule). Charges go to Interchange only for isomorphically unique molecules, equal chains share their charges.
 - `uma` needs only elements and positions, charge and spin through `valence`.
 - `uma` below compute capability 7.0 (Pascal): no Triton, so `compile=False`, `execution_mode="umas_fast_pytorch"` and Triton overrides of torch off. Detected through `torch.cuda.get_device_capability()`.
+- `uma`: the predictor is cached per composition (element counts, charge, spin), only the last one is kept. `merge_mole` fixes the model to one composition, another atom count (for example after the rewirer removes the capping H) needs a new one.
 - `dpa4`: `pair_coeff * *` with the elements in the type order of `write_atomic` (alphabetical), `charge_spin` from `valence` as for UMA.
 - `plugin` loads the deepmd plugin, by default `deepmd/lib/libdeepmd_lmpplugin.so` of the installed deepmd-kit. The plugin needs a LAMMPS with MPI (conda variant mpich).
 - DPA4 on Pascal GPUs runs on the CPU only, because AOTInductor always generates Triton kernels for CUDA. Freezing for CPU: `CUDA_VISIBLE_DEVICES= DP_TRITON_INFER=0 DP_TF32_INFER=0 dp --pt freeze -c <ckpt>.pt -o <name>-cpu.pt2`.

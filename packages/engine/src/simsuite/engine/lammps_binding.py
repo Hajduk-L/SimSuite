@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 from abc import ABC, abstractmethod
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -70,9 +71,11 @@ class UMALammps(LammpsBinding, potential=UMAPotential):
         """Charge and spin from the topology, an even number of unpaired electrons counts as singlet."""
         from fairchem.lammps.lammps_fc import FIX_EXT_ID, FIX_EXTERNAL_CMD, FixExternalCallback
 
-        lmp._predictor, lmp._task_name = predictor(self.potential.model, self.potential.device), self.potential.task
+        p, charge, spin = self.potential, valence.charge(cell), valence.multiplicity(cell)
+        composition = (tuple(sorted(Counter(cell.structure.elements.tolist()).items())), charge, spin)
+        lmp._predictor, lmp._task_name = predictor(p.model, p.device, composition), p.task
         lmp.command(FIX_EXTERNAL_CMD)
-        callback = FixExternalCallback(charge=valence.charge(cell), spin=valence.multiplicity(cell))
+        callback = FixExternalCallback(charge=charge, spin=spin)
         lmp.set_fix_external_callback(FIX_EXT_ID, guarded(lmp, callback), lmp)
 
 

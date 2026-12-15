@@ -2,15 +2,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import cache
+from functools import lru_cache
 from typing import Any, ClassVar
 
 from .base import Potential
 
 
-@cache
-def predictor(model: str, device: str) -> Any:
-    """Below compute capability 7.0 (Pascal) without Triton: no torch.compile, plain PyTorch kernels, Triton overrides of torch off."""
+@lru_cache(maxsize=1)
+def predictor(model: str, device: str, composition: tuple) -> Any:
+    """Below compute capability 7.0 (Pascal) without Triton: no torch.compile, plain PyTorch kernels, Triton overrides of torch off.
+    merge_mole fixes the model to one composition, so one predictor per composition (elements, charge, spin), only the last one is kept."""
     from fairchem.core import pretrained_mlip
 
     settings = {}
