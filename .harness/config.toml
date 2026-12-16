@@ -1,0 +1,14 @@
+# harness configuration, see https://github.com/Hajduk-L/harness
+
+[guidelines]
+oop = "strict-oop"                  # abstract building blocks, exchangeable specialisations
+disable = ["py.docstrings", "py.deps"]   # documented via typed function headers; installed with pip -e, not uv
+
+[guidelines.levels]
+"py.format-lint" = "advise"         # no ruff configuration yet: report, never reformat
+"py.typecheck" = "advise"           # no basedpyright configuration yet
+"git.conventional" = "advise"       # history uses short plain commit messages
+
+[verify]
+base = "main"
+required_before = ["merge"]         # a merge needs a verification record and a human's approval

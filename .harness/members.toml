@@ -1,0 +1,8 @@
+# Members who may sign verification records (ed25519 public keys only).
+
+[[member]]
+name = "Hajduk-L"
+prefix = "LH"
+github = "Hajduk-L"
+role = "maintainer"
+ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMqzI89U8BW3df/f8jZGDEWRWLcF1mYh81na6Eeht5sw"
