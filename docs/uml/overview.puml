@@ -29,6 +29,7 @@ package "Local, never committed" as local {
 }
 
 package "simsuite-core" as core {
+  class "h5py, numpy, scipy, ase, PyYAML" as corelibs << (L,#f8d7da) library >>
   abstract class "Registered ✔" as Registered <<abstract>> {
     {static} +create(config: dict) -> Registered
     .. Note ..
@@ -55,6 +56,7 @@ package "simsuite-core" as core {
 }
 
 package "simsuite-build (block 1: cell construction)" as build {
+  class RDKit << (L,#f8d7da) library >>
   class "PolymerSpec ✔" as PolymerSpec << (D,#fff3cd) data >>
   abstract class "FragmentBuilder ✔" as FragmentBuilder <<abstract>> {
     +build(spec, seed) -> list[Cell]
@@ -84,6 +86,7 @@ package "simsuite-build (block 1: cell construction)" as build {
 }
 
 package "simsuite-engine (block 2: simulation)" as engine {
+  class "lammps, openff, fairchem, deepmd" as mdlibs << (L,#f8d7da) library >>
   abstract class "Engine ✔" as Engine <<abstract>> {
     +run(cell, protocol, workdir) -> Cell
   }
@@ -104,6 +107,7 @@ package "simsuite-engine (block 2: simulation)" as engine {
 }
 
 package "simsuite-repository (cell database)" as repo {
+  class psycopg << (L,#f8d7da) library >>
   abstract class "CellRepository ✔" as CellRepository <<abstract>> {
     +add(cell) -> str
     +get(cell_id) -> Cell
@@ -137,13 +141,7 @@ package "Plugins (own packages)" as plugins {
   }
 }
 
-package "Libraries" as ext {
-  class "h5py, numpy, scipy, ase, PyYAML" as corelibs << (L,#f8d7da) library >>
-  class RDKit << (L,#f8d7da) library >>
-  class "lammps, openff, fairchem, deepmd" as mdlibs << (L,#f8d7da) library >>
-  class psycopg << (L,#f8d7da) library >>
-}
-
+' Edges into core are written target first, so ELK places core beside the blocks instead of below them.
 ' core
 yaml --> Site : load
 env --> Site : credentials
@@ -188,10 +186,10 @@ LammpsBinding <|-- Bindings
 LammpsEngine ..> Protocol
 Executor <|-- Executors
 Executor ..> Job
-Executors --> Node : write, execute, read
+Node <-- Executors : write, execute, read
 Run ..> Job : load, run
 Job ..> Engine : create, run
-Job ..> HDF5CellStore : cell.h5, result.h5
+HDF5CellStore <.. Job : cell.h5, result.h5
 recipe ..> Job
 
 ' repository
@@ -200,13 +198,13 @@ BlobStore <|-- Directory
 FieldSource <|-- BlobFieldSource
 CellRepository o-- "1" BlobStore
 BlobFieldSource --> BlobStore
-Postgres --> Node : endpoint
-Directory --> Node : read, write
-CellRepository ..> Meta : rows
+Node <-- Postgres : endpoint
+Node <-- Directory : read, write
+Meta <.. CellRepository : rows
 
 ' analysis and front ends
 Criterion ..> Analyzer
-Analyzer ..> Cell
+Cell <.. Analyzer
 CLI ..> Pipeline
 CLI ..> CellRepository
 Connector ..> Registered : registers specializations
@@ -214,7 +212,8 @@ Connector ..> Registered : registers specializations
 ' libraries
 config ..> corelibs
 RDKitFragmentBuilder ..> RDKit
-Bindings ..> mdlibs
+mdlibs <.. LammpsEngine
+mdlibs <.. Bindings
 Postgres ..> psycopg
 
 legend right
