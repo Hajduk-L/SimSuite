@@ -4,5 +4,7 @@
 name = "Hajduk-L"
 prefix = "LH"
 github = "Hajduk-L"
+discord_user_id = "1582748472740675748"
+discord_bot_id = "1582754911731581091"
 role = "maintainer"
 ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMqzI89U8BW3df/f8jZGDEWRWLcF1mYh81na6Eeht5sw"
