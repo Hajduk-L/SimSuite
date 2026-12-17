@@ -24,6 +24,10 @@ flowchart LR
     DB -- "Cell (standard form), engine translates itself (D6)" --> EN
 ```
 
+All sub-packages, their classes and the planned parts in one diagram:
+
+![Overview UML](../uml/overview.svg)
+
 ## Requirements
 
 | ID | Functional requirement |

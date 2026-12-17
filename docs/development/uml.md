@@ -1,12 +1,13 @@
 # UML
 
-Before implementation every block gets a UML class diagram holding its requirements and features. Later they are aggregated into one diagram.
+Before implementation every block gets a UML class diagram holding its requirements and features. `overview` aggregates them into one diagram of the whole suite.
 
 - Sources `docs/uml/<block>.puml`, rendered SVGs `docs/uml/<block>.svg`, both committed and embedded in the concept pages.
 - Render all with `docs/render.sh`: pinned PlantUML version with checksum, ELK layout (orthogonal lines), needs Java.
 
 | Diagram | Page |
 |---|---|
+| `overview` | {doc}`../concepts/architecture` |
 | `cell` | {doc}`../concepts/cell` |
 | `registry` | {doc}`../concepts/registry` |
 | `site` | {doc}`../concepts/site` |

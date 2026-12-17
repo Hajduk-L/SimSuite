@@ -1,0 +1,229 @@
+@startuml overview
+!pragma layout elk
+skinparam backgroundColor white
+skinparam defaultFontName Helvetica
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam class {
+  BackgroundColor<<data>> #fff3cd
+  BorderColor<<data>> #664d03
+  BackgroundColor<<abstract>> #cfe2ff
+  BorderColor<<abstract>> #084298
+  BackgroundColor<<impl>> #d1e7dd
+  BorderColor<<impl>> #0f5132
+  BackgroundColor<<utility>> #ffffff
+  BorderColor<<utility>> #333333
+  BackgroundColor<<port>> #e2e3e5
+  BorderColor<<port>> #41464b
+  BackgroundColor<<library>> #f8d7da
+  BorderColor<<library>> #842029
+}
+hide <<impl>> stereotype
+hide empty members
+
+package "Local, never committed" as local {
+  class "site.yaml" as yaml << (D,#fff3cd) data >>
+  class ".env" as env << (D,#fff3cd) data >>
+  class "recipe.yaml, protocol.yaml" as recipe << (D,#fff3cd) data >>
+}
+
+package "simsuite-core" as core {
+  class "h5py, numpy, scipy, ase, PyYAML" as corelibs << (L,#f8d7da) library >>
+  abstract class "Registered ✔" as Registered <<abstract>> {
+    {static} +create(config: dict) -> Registered
+    .. Note ..
+    Base of every registry root (blue).
+    Inheritance lines omitted here.
+  }
+  class "config ✔" as config << (U,#ffffff) utility >>
+  class "Site ✔" as Site << (D,#fff3cd) data >> {
+    +service(name, root) -> Any
+    +create(root, config) -> Any
+  }
+  class "Node ✔" as Node << (D,#fff3cd) data >>
+  abstract class "Transport ✔" as Transport <<abstract>>
+  class "Direct ✔" as Direct <<impl>>
+  class "Ssh ✔" as Ssh <<impl>>
+  class "Cell ✔" as Cell << (D,#fff3cd) data >>
+  class "CellDraft ✔" as CellDraft << (B,#fff3cd) builder >>
+  class "Structure, Topology, ForceFieldParams ✔" as Groups << (D,#fff3cd) data >>
+  class "Meta ✔" as Meta << (D,#fff3cd) data >>
+  abstract class "CellStore ✔" as CellStore <<abstract>>
+  class "HDF5CellStore ✔" as HDF5CellStore <<impl>>
+  abstract class "FieldSource ✔" as FieldSource <<abstract>>
+  class "hashing, derived ✔" as cellutil << (U,#ffffff) utility >>
+}
+
+package "simsuite-build (block 1: cell construction)" as build {
+  class RDKit << (L,#f8d7da) library >>
+  class "PolymerSpec ✔" as PolymerSpec << (D,#fff3cd) data >>
+  abstract class "FragmentBuilder ✔" as FragmentBuilder <<abstract>> {
+    +build(spec, seed) -> list[Cell]
+  }
+  class "RDKitFragmentBuilder ✔" as RDKitFragmentBuilder <<impl>>
+  abstract class "Generator ✔" as Generator <<abstract>> {
+    +generate(spec, fragments, seed) -> Cell
+  }
+  class "BiasedPacker ✔" as BiasedPacker <<impl>>
+  abstract class "Motif ✔" as Motif <<abstract>>
+  class "DipolePair, Interdigitation ✔" as Motifs <<impl>>
+  class "Stereocomplex" as Stereocomplex <<impl>>
+  abstract class "Transformer ✔" as Transformer <<abstract>> {
+    +apply(cell, workdir) -> Cell
+  }
+  class "ProximityRewirer ✔" as ProximityRewirer <<impl>>
+  class "groups, Frame ✔" as groups << (U,#ffffff) utility >>
+  class "CellBuildPipeline" as Pipeline <<port>> {
+    .. Note ..
+    Planned: stages, resume, criteria,
+    store accepted and rejected cells.
+  }
+  class "Grow and Compress" as Grow <<port>> {
+    .. Note ..
+    Planned build method for PC.
+  }
+}
+
+package "simsuite-engine (block 2: simulation)" as engine {
+  class "lammps, openff, fairchem, deepmd" as mdlibs << (L,#f8d7da) library >>
+  abstract class "Engine ✔" as Engine <<abstract>> {
+    +run(cell, protocol, workdir) -> Cell
+  }
+  class "LammpsEngine ✔" as LammpsEngine <<impl>>
+  abstract class "Potential ✔" as Potential <<abstract>>
+  class "OpenFFPotential, UMAPotential, DPA4Potential ✔" as Potentials <<impl>>
+  abstract class "LammpsBinding ✔" as LammpsBinding <<abstract>>
+  class "OpenFFLammps, UMALammps, DPA4Lammps ✔" as Bindings <<impl>>
+  class "Protocol, Phase ✔" as Protocol << (D,#fff3cd) data >>
+  class "Job ✔" as Job << (D,#fff3cd) data >>
+  abstract class "Executor ✔" as Executor <<abstract>> {
+    +run(job) -> Cell
+  }
+  class "LocalExecutor, RemoteExecutor ✔" as Executors <<impl>>
+  class "run ✔" as Run << (U,#ffffff) utility >> {
+    python -m simsuite.engine.run
+  }
+}
+
+package "simsuite-repository (cell database)" as repo {
+  class psycopg << (L,#f8d7da) library >>
+  abstract class "CellRepository ✔" as CellRepository <<abstract>> {
+    +add(cell) -> str
+    +get(cell_id) -> Cell
+    +query(where) -> list[Meta]
+  }
+  class "PostgresRepository ✔" as Postgres <<impl>>
+  abstract class "BlobStore ✔" as BlobStore <<abstract>>
+  class "DirectoryBlobStore ✔" as Directory <<impl>>
+  class "BlobFieldSource ✔" as BlobFieldSource <<impl>>
+}
+
+package "Block 3: analysis (planned)" as analysis {
+  class "Analyzer" as Analyzer <<port>> {
+    +compute(cell) -> dict[str, float]
+  }
+  class "Criterion" as Criterion <<port>> {
+    +check(cell) -> tuple[bool, dict]
+  }
+}
+
+package "Front ends" as front {
+  class "CLI simsuite cell" as CLI <<port>> {
+    .. Note ..
+    Planned: build, resume, check, db.
+  }
+}
+
+package "Plugins (own packages)" as plugins {
+  class "Connector" as Connector <<impl>> {
+    entry point simsuite.plugins
+  }
+}
+
+' Edges into core are written target first, so ELK places core beside the blocks instead of below them.
+' core
+yaml --> Site : load
+env --> Site : credentials
+Site o-- Node
+Node o-- Transport
+Transport <|-- Direct
+Transport <|-- Ssh
+config ..> Registered : create from YAML
+Site ..> Registered : create, service
+Cell *-- Groups
+Cell *-- "1" Meta
+Cell ..> CellDraft : edit()
+Cell --> "0..1" FieldSource : loads lazily
+Cell ..> cellutil
+CellStore <|-- HDF5CellStore
+
+' build
+FragmentBuilder <|-- RDKitFragmentBuilder
+Generator <|-- BiasedPacker
+Generator <|-- Grow
+Motif <|-- Motifs
+Motif <|-- Stereocomplex
+Transformer <|-- ProximityRewirer
+BiasedPacker o-- "1..*" Motif
+BiasedPacker ..> groups
+ProximityRewirer ..> groups
+PolymerSpec <.. FragmentBuilder
+PolymerSpec <.. Generator
+ProximityRewirer --> "1" Engine : port
+Pipeline ..> FragmentBuilder
+Pipeline ..> Generator
+Pipeline ..> Transformer
+Pipeline ..> Criterion : port
+Pipeline ..> CellRepository : add
+
+' engine
+Engine <|-- LammpsEngine
+Potential <|-- Potentials
+LammpsEngine o-- "1" Potential
+LammpsEngine ..> LammpsBinding : of(potential)
+LammpsBinding <|-- Bindings
+LammpsEngine ..> Protocol
+Executor <|-- Executors
+Executor ..> Job
+Node <-- Executors : write, execute, read
+Run ..> Job : load, run
+Job ..> Engine : create, run
+HDF5CellStore <.. Job : cell.h5, result.h5
+recipe ..> Job
+
+' repository
+CellRepository <|-- Postgres
+BlobStore <|-- Directory
+FieldSource <|-- BlobFieldSource
+CellRepository o-- "1" BlobStore
+BlobFieldSource --> BlobStore
+Node <-- Postgres : endpoint
+Node <-- Directory : read, write
+Meta <.. CellRepository : rows
+
+' analysis and front ends
+Criterion ..> Analyzer
+Cell <.. Analyzer
+CLI ..> Pipeline
+CLI ..> CellRepository
+Connector ..> Registered : registers specializations
+
+' libraries
+config ..> corelibs
+RDKitFragmentBuilder ..> RDKit
+mdlibs <.. LammpsEngine
+mdlibs <.. Bindings
+Postgres ..> psycopg
+
+legend right
+  | Color | Meaning |
+  |<#fff3cd> yellow | dataclass or builder |
+  |<#cfe2ff> blue | abstract class (registry root) |
+  |<#d1e7dd> green | specialization |
+  |<#ffffff> white | <<utility>>: function module |
+  |<#e2e3e5> grey | planned block or port |
+  |<#f8d7da> red | external library |
+  | ✔ | implemented |
+endlegend
+@enduml
